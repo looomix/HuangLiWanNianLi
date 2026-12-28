@@ -3,33 +3,52 @@ package com.loomix.suixu.ui
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loomix.suixu.core.AlmanacEngine
 import com.loomix.suixu.core.DayLite
+import com.loomix.suixu.core.FestivalCountdown
+import com.loomix.suixu.core.Festivals
 import com.loomix.suixu.core.HolidayRepo
 import com.loomix.suixu.data.Prefs
 import com.loomix.suixu.ui.theme.Cinnabar
@@ -64,19 +85,23 @@ private object LiteCache {
 fun CalendarScreen(
     prefs: Prefs,
     refresh: Int,
-    onOpenDetail: (LocalDate) -> Unit
+    initialPage: Int,
+    onPageChanged: (Int) -> Unit,
+    onOpenDetail: (LocalDate) -> Unit,
+    onOpenSearch: () -> Unit
 ) {
-    val ctx = LocalContext.current
     val today = remember { LocalDate.now() }
     val weekStart = remember(refresh) { prefs.weekStart }
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val showHoliday = remember(refresh) { prefs.showHoliday }
+    val cellMode = remember(refresh) { prefs.cellMode }
 
-    val pagerState = rememberPagerState(
-        initialPage = monthIndexOf(today.year, today.monthValue),
-        pageCount = { TOTAL_MONTHS }
-    )
+    val startPage = remember { if (initialPage in 0 until TOTAL_MONTHS) initialPage else monthIndexOf(today.year, today.monthValue) }
+    val pagerState = rememberPagerState(initialPage = startPage, pageCount = { TOTAL_MONTHS })
     val scope = rememberCoroutineScope()
+    var yearView by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(pagerState.currentPage) { onPageChanged(pagerState.currentPage) }
 
     val page = pagerState.currentPage
     val year = START_YEAR + page / 12
@@ -88,11 +113,31 @@ fun CalendarScreen(
             "${a.ganZhiYear}年 · ${a.ganZhiMonth}月"
         }.getOrDefault("")
     }
+    val countdowns: List<FestivalCountdown> = remember(refresh, today) {
+        runCatching { Festivals.upcoming(today, 120).filter { it.kind == "jieqi" || it.kind == "festival" }.distinctBy { it.name }.take(3) }
+            .getOrDefault(emptyList())
+    }
+
+    if (yearView) {
+        YearView(
+            year = year,
+            today = today,
+            weekStart = weekStart,
+            showHoliday = showHoliday,
+            onPickMonth = { m ->
+                yearView = false
+                scope.launch { pagerState.scrollToPage(monthIndexOf(year, m)) }
+            },
+            onPickDate = onOpenDetail,
+            onClose = { yearView = false }
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
-        // 顶部：上月 / 年月 / 下月 / 今天
+        // 顶部：上月 / 年月 / 搜索 / 今天 / 下月
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
@@ -104,12 +149,16 @@ fun CalendarScreen(
                 Text(
                     "${year}年${month}月",
                     style = MaterialTheme.typography.headlineSmall,
+                    fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            IconButton(onClick = onOpenSearch) {
+                Icon(Icons.Filled.Search, contentDescription = "搜索", tint = MaterialTheme.colorScheme.onBackground)
             }
             FilledTonalButton(onClick = {
                 scope.launch {
@@ -121,6 +170,43 @@ fun CalendarScreen(
             }) {
                 Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "下一月")
             }
+        }
+
+        // 节气 / 节日倒计时条 + 年视图入口
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                countdowns.forEach { c ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (c.kind == "jieqi") MaterialTheme.colorScheme.tertiaryContainer
+                                else MaterialTheme.colorScheme.primaryContainer
+                            )
+                            .clickable { onOpenDetail(c.date) }
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .semantics { contentDescription = "距${c.name}${c.days}天，点击查看当天黄历" }
+                    ) {
+                        Text(
+                            if (c.days == 0L) "${c.name}·今天" else "距${c.name} ${c.days}天",
+                            fontSize = 11.sp,
+                            color = if (c.kind == "jieqi") MaterialTheme.colorScheme.onTertiaryContainer
+                            else MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            FilterChip(
+                selected = false,
+                onClick = { yearView = true },
+                label = { Text("年视图", fontSize = 11.sp) },
+                modifier = Modifier.height(28.dp)
+            )
         }
 
         // 星期栏
@@ -141,10 +227,18 @@ fun CalendarScreen(
             }
         }
 
-        // 月历翻页
+        // 月历翻页（支持双指缩放切到年视图）
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoom, _ ->
+                        if (zoom < 0.88f) yearView = true
+                    }
+                },
             beyondViewportPageCount = 1
         ) { p ->
             val y = START_YEAR + p / 12
@@ -155,17 +249,140 @@ fun CalendarScreen(
                 today = today,
                 weekStart = weekStart,
                 showHoliday = showHoliday,
+                cellMode = cellMode,
                 onClick = onOpenDetail
             )
         }
 
         Text(
-            "点击任意日期查看当天黄历 · 数据完全离线",
+            "点击日期看黄历 · 左右滑动翻月 · 双指捏合查看全年",
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             textAlign = TextAlign.Center,
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun YearView(
+    year: Int,
+    today: LocalDate,
+    weekStart: Int,
+    showHoliday: Boolean,
+    onPickMonth: (Int) -> Unit,
+    onPickDate: (LocalDate) -> Unit,
+    onClose: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${year}年 · 年视图",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text("点月份进入月历，点日期看当天黄历", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilledTonalButton(onClick = onClose) { Text("返回月历") }
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+            items(4) { rowIdx ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (col in 0..2) {
+                        val m = rowIdx * 3 + col + 1
+                        if (m <= 12) {
+                            MiniMonthCard(
+                                year = year,
+                                month = m,
+                                today = today,
+                                weekStart = weekStart,
+                                showHoliday = showHoliday,
+                                modifier = Modifier.weight(1f),
+                                onPickMonth = onPickMonth,
+                                onPickDate = onPickDate
+                            )
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun MiniMonthCard(
+    year: Int,
+    month: Int,
+    today: LocalDate,
+    weekStart: Int,
+    showHoliday: Boolean,
+    modifier: Modifier = Modifier,
+    onPickMonth: (Int) -> Unit,
+    onPickDate: (LocalDate) -> Unit
+) {
+    val first = remember(year, month) { LocalDate.of(year, month, 1) }
+    val dow = first.dayOfWeek.value
+    val offset = if (weekStart == 7) dow % 7 else dow - 1
+    val gridStart = remember(first, offset) { first.minusDays(offset.toLong()) }
+    val rows = ((offset + first.lengthOfMonth() + 6) / 7)
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = modifier.clickable { onPickMonth(month) }
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+            Text(
+                "${month}月",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().padding(start = 3.dp, bottom = 2.dp)
+            )
+            for (r in 0 until rows) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (c in 0 until 7) {
+                        val date = gridStart.plusDays((r * 7 + c).toLong())
+                        val inMonth = date.monthValue == month
+                        val lite = remember(date) { LiteCache.get(date) }
+                        val isToday = date == today
+                        val holiday = if (showHoliday) remember(date) { HolidayRepo.get(date) } else null
+                        val isFest = inMonth && (!lite.festival.isNullOrEmpty() || !lite.jieQi.isNullOrEmpty())
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(19.dp)
+                                .padding(0.5.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isToday) Cinnabar else Color.Transparent)
+                                .clickable(enabled = inMonth) { onPickDate(date) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = if (isToday || isFest) FontWeight.Bold else FontWeight.Normal,
+                                color = when {
+                                    isToday -> Color.White
+                                    !inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                    isFest -> Cinnabar
+                                    holiday != null && !holiday.isOffDay -> Color(0xFF8B7F70)
+                                    else -> MaterialTheme.colorScheme.onBackground
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -176,6 +393,7 @@ private fun MonthGrid(
     today: LocalDate,
     weekStart: Int,
     showHoliday: Boolean,
+    cellMode: String,
     onClick: (LocalDate) -> Unit
 ) {
     val first = remember(year, month) { LocalDate.of(year, month, 1) }
@@ -193,6 +411,7 @@ private fun MonthGrid(
                         today = today,
                         inMonth = date.monthValue == month,
                         showHoliday = showHoliday,
+                        cellMode = cellMode,
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
                         onClick = onClick
                     )
@@ -208,10 +427,10 @@ private fun DayCell(
     today: LocalDate,
     inMonth: Boolean,
     showHoliday: Boolean,
+    cellMode: String,
     modifier: Modifier = Modifier,
     onClick: (LocalDate) -> Unit
 ) {
-    val ctx = LocalContext.current
     val lite = remember(date) { LiteCache.get(date) }
     val holiday = if (showHoliday) remember(date) { HolidayRepo.get(date) } else null
     val isToday = date == today
@@ -220,6 +439,19 @@ private fun DayCell(
     val subText: String
     val subColor: Color
     when {
+        cellMode == "minimal" -> {
+            subText = ""
+            subColor = Color.Transparent
+        }
+        cellMode == "lunar" -> {
+            if (lite.lunarDayText == "初一") {
+                subText = lite.lunarMonthText + "月"
+                subColor = if (isToday) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                subText = lite.lunarDayText
+                subColor = if (isToday) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        }
         !lite.festival.isNullOrEmpty() -> {
             subText = lite.festival!!
             subColor = if (isToday) Color.White.copy(alpha = 0.92f) else Cinnabar
@@ -251,6 +483,9 @@ private fun DayCell(
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable { onClick(date) }
+            .semantics {
+                contentDescription = "${date.monthValue}月${date.dayOfMonth}日 星期${"一二三四五六日"[date.dayOfWeek.value - 1]} 农历${lite.lunarMonthText}月${lite.lunarDayText}"
+            }
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(top = 4.dp),
@@ -260,18 +495,30 @@ private fun DayCell(
             Text(
                 date.dayOfMonth.toString(),
                 fontSize = 17.sp,
+                fontFamily = FontFamily.Serif,
                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                 color = dayColor,
                 textAlign = TextAlign.Center
             )
+            if (subText.isNotEmpty()) {
+                Text(
+                    subText,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (!inMonth) subColor.copy(alpha = 0.5f) else subColor,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+        if (isToday) {
             Text(
-                subText,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (!inMonth) subColor.copy(alpha = 0.5f) else subColor,
-                textAlign = TextAlign.Center
+                "今",
+                fontSize = 8.sp,
+                lineHeight = 9.sp,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 3.dp)
             )
         }
         if (holiday != null) {
@@ -281,13 +528,13 @@ private fun DayCell(
                     .align(Alignment.TopEnd)
                     .padding(2.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(badgeBg)
+                    .background(if (isToday) Color.White.copy(alpha = 0.9f) else badgeBg)
             ) {
                 Text(
                     if (holiday.isOffDay) "休" else "班",
                     fontSize = 8.sp,
                     lineHeight = 10.sp,
-                    color = Color.White,
+                    color = if (isToday) Cinnabar else Color.White,
                     modifier = Modifier.padding(horizontal = 2.dp)
                 )
             }
