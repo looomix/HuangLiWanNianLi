@@ -30,6 +30,22 @@ android {
         jvmTarget = "17"
     }
 
+    signingConfigs {
+        create("release") {
+            // 通过环境变量注入正式签名：SUIXU_KEYSTORE_PATH / SUIXU_KEYSTORE_PASSWORD / SUIXU_KEY_ALIAS / SUIXU_KEY_PASSWORD
+            val ksPath = System.getenv("SUIXU_KEYSTORE_PATH")
+            val ksPass = System.getenv("SUIXU_KEYSTORE_PASSWORD")
+            val keyAliasEnv = System.getenv("SUIXU_KEY_ALIAS")
+            val keyPassEnv = System.getenv("SUIXU_KEY_PASSWORD")
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !keyAliasEnv.isNullOrBlank() && !keyPassEnv.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = keyAliasEnv
+                keyPassword = keyPassEnv
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -38,6 +54,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // 本地构建可用；GitHub Actions 里通过环境变量注入正式签名
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
