@@ -1,0 +1,25 @@
+岁序 SuiXu
+Copyright 2026 looomix (https://github.com/looomix)
+
+本产品采用 Apache License 2.0 协议开源。
+
+第三方组件与数据：
+
+1. lunar-java（农历 / 黄历 / 干支 / 节气 / 时辰吉凶 / 八字引擎）
+   Copyright (c) 6tail
+   仓库：https://github.com/6tail/lunar-java
+   协议：MIT License
+
+2. holiday-cn（中国法定节假日与调休数据 JSON）
+   Copyright (c) NateScarlet
+   仓库：https://github.com/NateScarlet/holiday-cn
+   协议：MIT License
+
+3. AndroidX / Jetpack Compose / Material Components
+   Copyright (c) The Android Open Source Project
+   协议：Apache License 2.0
+
+---
+
+本应用为干净室（clean-room）独立实现：未使用、未反编译、未复制任何第三方闭源应用的代码、资源、字体、文案或界面素材。
+黄历、宜忌、择吉等内容基于公开的传统历法知识与 MIT 协议的开源历法库计算得出，仅供传统文化参考。
