@@ -172,26 +172,32 @@ fun AppRoot(
         return
     }
 
+    // 覆盖页状态托管：进入详情或从搜索跳词典时保留搜索词、筛选等 rememberSaveable 状态
+    val overlayHolder = rememberSaveableStateHolder()
     if (showGlossary) {
         BackHandler { showGlossary = false }
-        GlossaryScreen(
-            prefs = prefs,
-            refresh = refresh,
-            onBack = { showGlossary = false },
-            onOpenDetail = { detailEpochDay = it.toEpochDay() }
-        )
+        overlayHolder.SaveableStateProvider(key = "glossary_overlay") {
+            GlossaryScreen(
+                prefs = prefs,
+                refresh = refresh,
+                onBack = { showGlossary = false },
+                onOpenDetail = { detailEpochDay = it.toEpochDay() }
+            )
+        }
         return
     }
 
     if (showSearch) {
         BackHandler { showSearch = false }
-        SearchScreen(
-            prefs = prefs,
-            refresh = refresh,
-            onBack = { showSearch = false },
-            onOpenDetail = { detailEpochDay = it.toEpochDay(); detailAnchor = null },
-            onOpenGlossary = { showGlossary = true }
-        )
+        overlayHolder.SaveableStateProvider(key = "search_overlay") {
+            SearchScreen(
+                prefs = prefs,
+                refresh = refresh,
+                onBack = { showSearch = false },
+                onOpenDetail = { detailEpochDay = it.toEpochDay(); detailAnchor = null },
+                onOpenGlossary = { showGlossary = true }
+            )
+        }
         return
     }
 
