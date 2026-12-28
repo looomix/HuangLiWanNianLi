@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_big_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/widget_big_day"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#B5432A"
+            android:textSize="36sp"
+            android:textStyle="bold"
+            android:text="28" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="12dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_big_month_week"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#1F1B18"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:text="12月 · 周一" />
+
+            <TextView
+                android:id="@+id/widget_big_lunar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#6B5E50"
+                android:textSize="13sp"
+                android:text="冬月二十 · 丙午年" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_big_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="#B5432A"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:text="吉日" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_big_yi"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:textColor="#2E6B4F"
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="宜 祭祀 祈福 出行" />
+
+    <TextView
+        android:id="@+id/widget_big_ji"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="#9A3B2A"
+        android:textSize="13sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="忌 嫁娶 动土" />
+
+    <TextView
+        android:id="@+id/widget_big_dir"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="#6B5E50"
+        android:textSize="12sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="喜神 西北 · 财神 东北 · 吉时 卯时 辰时" />
+
+    <TextView
+        android:id="@+id/widget_big_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textColor="#8B7F70"
+        android:textSize="10sp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="黄历万年历 · 离线万年历" />
+</LinearLayout>

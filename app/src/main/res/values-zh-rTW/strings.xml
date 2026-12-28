@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">黃曆萬年曆</string>
+    <string name="widget_today_label">今日黃曆</string>
+    <string name="widget_today_desc">顯示今天的農曆、宜忌與節氣</string>
+    <string name="widget_big_label">今日黃曆 · 大號</string>
+    <string name="widget_big_desc">4x2 大號小工具：農曆、宜忌、吉神方位與吉時</string>
+    <string name="shortcut_almanac_short">今日黃曆</string>
+    <string name="shortcut_almanac_long">查看今日黃曆</string>
+    <string name="shortcut_zhiji_short">擇吉</string>
+    <string name="shortcut_zhiji_long">挑選黃道吉日</string>
+    <string name="shortcut_agenda_short">新增行程</string>
+    <string name="shortcut_agenda_long">建立提醒</string>
+</resources>

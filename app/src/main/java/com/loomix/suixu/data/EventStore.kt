@@ -2,6 +2,9 @@ package com.loomix.suixu.data
 
 import android.content.Context
 import com.loomix.suixu.core.AlmanacEngine
+import com.loomix.suixu.core.Recurrence
+import com.nlf.calendar.Lunar
+import com.nlf.calendar.LunarYear
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,9 +27,34 @@ data class EventItem(
     val repeatYearly: Boolean = true,
     val timeHm: String = "",   // "HH:mm" 为空表示不提醒
     val remindMinutes: Int = 10,
-    val note: String = ""
+    val note: String = "",
+    val repeatRule: String = "",       // ""(兼容旧数据) | none | yearly | monthly | weekly
+    val remindList: String = "",       // 多个提前量，如 "0,10,1440"（分钟），为空时用 remindMinutes
+    val done: Boolean = false,
+    val pinned: Boolean = false,
+    val colorTag: Int = 0              // 0..4 颜色标签
 ) {
     fun parsedDate(): LocalDate = runCatching { LocalDate.parse(date) }.getOrElse { LocalDate.now() }
+
+    /** 实际生效的重复规则（兼容旧数据的 repeatYearly） */
+    fun effectiveRule(): String {
+        if (repeatRule.isNotEmpty()) return repeatRule
+        return if (repeatYearly && (type == EventStore.TYPE_ANNIVERSARY || type == EventStore.TYPE_BIRTHDAY)) {
+            Recurrence.YEARLY
+        } else Recurrence.NONE
+    }
+
+    /** 生效的提前提醒分钟数列表（去重、升序） */
+    fun remindMinutesList(): List<Int> {
+        val list = ArrayList<Int>()
+        if (remindList.isNotBlank()) {
+            remindList.split(",").forEach { s ->
+                s.trim().toIntOrNull()?.takeIf { it >= 0 && it <= 10080 }?.let { list += it }
+            }
+        }
+        if (list.isEmpty() && remindMinutes >= 0) list += remindMinutes
+        return list.distinct().sorted()
+    }
 }
 
 object EventStore {
@@ -36,6 +64,8 @@ object EventStore {
     const val TYPE_COUNTDOWN = "countdown"
     const val TYPE_BIRTHDAY = "birthday"
 
+    const val TAG_COUNT = 5
+
     fun typeLabel(type: String): String = when (type) {
         TYPE_SCHEDULE -> "日程"
         TYPE_ANNIVERSARY -> "纪念日"
@@ -44,15 +74,26 @@ object EventStore {
         else -> "日程"
     }
 
+    fun ruleLabel(rule: String): String = when (rule) {
+        Recurrence.YEARLY -> "每年"
+        Recurrence.MONTHLY -> "每月"
+        Recurrence.WEEKLY -> "每周"
+        else -> "不重复"
+    }
+
     private fun file(ctx: Context): File = File(ctx.applicationContext.filesDir, "events.json")
 
     @Synchronized
     fun load(ctx: Context): MutableList<EventItem> {
         val f = file(ctx)
+        if (!f.exists()) return ArrayList()
+        return fromJson(f.readText(Charsets.UTF_8))
+    }
+
+    fun fromJson(text: String): MutableList<EventItem> {
         val out = ArrayList<EventItem>()
-        if (!f.exists()) return out
         try {
-            val arr = JSONArray(f.readText(Charsets.UTF_8))
+            val arr = JSONArray(text)
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 out += EventItem(
@@ -66,7 +107,12 @@ object EventStore {
                     repeatYearly = o.optBoolean("repeatYearly", true),
                     timeHm = o.optString("timeHm", ""),
                     remindMinutes = o.optInt("remindMinutes", 10),
-                    note = o.optString("note", "")
+                    note = o.optString("note", ""),
+                    repeatRule = o.optString("repeatRule", ""),
+                    remindList = o.optString("remindList", ""),
+                    done = o.optBoolean("done", false),
+                    pinned = o.optBoolean("pinned", false),
+                    colorTag = o.optInt("colorTag", 0)
                 )
             }
         } catch (_: Exception) {
@@ -74,8 +120,7 @@ object EventStore {
         return out
     }
 
-    @Synchronized
-    fun save(ctx: Context, list: List<EventItem>) {
+    fun toJson(list: List<EventItem>): String {
         val arr = JSONArray()
         for (e in list) {
             arr.put(
@@ -91,9 +136,19 @@ object EventStore {
                     .put("timeHm", e.timeHm)
                     .put("remindMinutes", e.remindMinutes)
                     .put("note", e.note)
+                    .put("repeatRule", e.repeatRule)
+                    .put("remindList", e.remindList)
+                    .put("done", e.done)
+                    .put("pinned", e.pinned)
+                    .put("colorTag", e.colorTag)
             )
         }
-        file(ctx).writeText(arr.toString(), Charsets.UTF_8)
+        return arr.toString()
+    }
+
+    @Synchronized
+    fun save(ctx: Context, list: List<EventItem>) {
+        file(ctx).writeText(toJson(list), Charsets.UTF_8)
     }
 
     fun upsert(ctx: Context, item: EventItem) {
@@ -113,32 +168,32 @@ object EventStore {
 
     /**
      * 下一次发生的日期（含今天）：
-     *  - schedule / countdown：就是 date 本身（可能已过去）；
-     *  - anniversary：按年循环时取下一个周年日；
-     *  - birthday：阳历或农历生日的下一次生日。
+     *  - schedule / countdown：按重复规则（不重复时为 date 本身，可已过去）；
+     *  - anniversary：按重复规则（默认每年）；
+     *  - birthday：阳历或农历生日的下一次生日（农历生日支持闰月策略）。
      */
-    fun nextOccurrence(item: EventItem, today: LocalDate): LocalDate? {
+    fun nextOccurrence(
+        item: EventItem,
+        today: LocalDate,
+        leapMonthCelebrate: Boolean = false
+    ): LocalDate? {
         val base = item.parsedDate()
-        return when (item.type) {
-            TYPE_SCHEDULE, TYPE_COUNTDOWN -> base
-            TYPE_ANNIVERSARY -> {
-                if (!item.repeatYearly) base
-                else nextMonthDay(base.monthValue, base.dayOfMonth, today)
+        if (item.type == TYPE_BIRTHDAY) {
+            val rule = item.effectiveRule()
+            if (item.lunar && item.lunarMonth in 1..12 && item.lunarDay in 1..30) {
+                return nextLunarBirthday(item.lunarMonth, item.lunarDay, today, leapMonthCelebrate)
             }
-            TYPE_BIRTHDAY -> {
-                if (item.lunar && item.lunarMonth in 1..12 && item.lunarDay in 1..30) {
-                    nextLunarBirthday(item.lunarMonth, item.lunarDay, today)
-                } else {
-                    nextMonthDay(base.monthValue, base.dayOfMonth, today)
-                }
-            }
-            else -> base
+            return Recurrence.nextOccurrence(base, today, rule)
         }
+        if (item.type == TYPE_ANNIVERSARY) {
+            return Recurrence.nextOccurrence(base, today, item.effectiveRule())
+        }
+        return Recurrence.nextOccurrence(base, today, item.effectiveRule())
     }
 
     /** 距离下一次发生还有多少天（可为负，negative 表示已过去） */
-    fun daysDiff(item: EventItem, today: LocalDate): Long? {
-        val next = nextOccurrence(item, today) ?: return null
+    fun daysDiff(item: EventItem, today: LocalDate, leapMonthCelebrate: Boolean = false): Long? {
+        val next = nextOccurrence(item, today, leapMonthCelebrate) ?: return null
         return ChronoUnit.DAYS.between(today, next)
     }
 
@@ -152,21 +207,19 @@ object EventStore {
         return years.coerceAtLeast(0)
     }
 
-    private fun nextMonthDay(month: Int, day: Int, today: LocalDate): LocalDate {
-        fun candidate(year: Int): LocalDate {
-            val safeDay = minOf(day, java.time.YearMonth.of(year, month).lengthOfMonth())
-            return LocalDate.of(year, month, safeDay)
-        }
-        var c = candidate(today.year)
-        if (c.isBefore(today)) c = candidate(today.year + 1)
-        return c
-    }
-
-    private fun nextLunarBirthday(lunarMonth: Int, lunarDay: Int, today: LocalDate): LocalDate {
+    /**
+     * 下一次农历生日对应的公历日期。
+     * [leapMonthCelebrate] 为 true 时，若当年恰有与生日同月的闰月，则按闰月计算。
+     */
+    private fun nextLunarBirthday(lunarMonth: Int, lunarDay: Int, today: LocalDate, leapMonthCelebrate: Boolean): LocalDate {
         var year = today.year
         repeat(3) {
             val solar = runCatching {
-                AlmanacEngine.lunarBirthdayToSolar(year, lunarMonth, lunarDay)
+                val leap = if (leapMonthCelebrate) runCatching { LunarYear.fromYear(year).leapMonth }.getOrDefault(0) else 0
+                val m = if (leap > 0 && leap == lunarMonth) -lunarMonth else lunarMonth
+                val l = Lunar.fromYmd(year, m, lunarDay)
+                val s = l.solar
+                LocalDate.of(s.year, s.month, s.day)
             }.getOrNull()
             if (solar != null && !solar.isBefore(today)) return solar
             year += 1

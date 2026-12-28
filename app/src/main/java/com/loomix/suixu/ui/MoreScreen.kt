@@ -1,32 +1,46 @@
 package com.loomix.suixu.ui
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,16 +49,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loomix.suixu.BuildConfig
+import com.loomix.suixu.R
 import com.loomix.suixu.core.AlmanacEngine
+import com.loomix.suixu.core.BaZi
+import com.loomix.suixu.core.Glossary
 import com.loomix.suixu.core.HolidayRepo
+import com.loomix.suixu.core.ZhiJi
+import com.loomix.suixu.data.BackupManager
 import com.loomix.suixu.data.Prefs
+import com.loomix.suixu.data.ReminderScheduler
 import com.loomix.suixu.ui.theme.Cinnabar
+import com.loomix.suixu.ui.theme.PALETTES
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
@@ -53,7 +76,8 @@ fun MoreScreen(
     prefs: Prefs,
     refresh: Int,
     onChanged: () -> Unit,
-    onOpenDetail: (LocalDate) -> Unit
+    onOpenDetail: (LocalDate) -> Unit,
+    onOpenGlossary: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp, horizontal = 12.dp)
@@ -66,9 +90,15 @@ fun MoreScreen(
             modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
         )
 
+        GlossaryEntryCard(onOpenGlossary)
+        Spacer(Modifier.height(10.dp))
         DateToolsCard()
         Spacer(Modifier.height(10.dp))
+        BaZiCard()
+        Spacer(Modifier.height(10.dp))
         SettingsCard(prefs = prefs, refresh = refresh, onChanged = onChanged)
+        Spacer(Modifier.height(10.dp))
+        BackupCard(prefs = prefs, onChanged = onChanged)
         Spacer(Modifier.height(10.dp))
         AboutCard()
         Spacer(Modifier.height(16.dp))
@@ -92,17 +122,32 @@ private fun Block(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+private fun GlossaryEntryCard(onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable { onOpen() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("黄历词典", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("内置 ${Glossary.entries().size} 条黄历用语释义 · 支持搜索与收藏", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("进入 ›", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
 private fun DateToolsCard() {
     val ctx = LocalContext.current
     val today = remember { LocalDate.now() }
 
-    // 1. 两日期相差
     var start by remember { mutableStateOf(today) }
     var end by remember { mutableStateOf(today.plusDays(30)) }
-    // 2. N 天后
     var base by remember { mutableStateOf(today) }
     var nText by remember { mutableStateOf("100") }
-    // 3. 农历转公历
     var lYear by remember { mutableStateOf(today.year.toString()) }
     var lMonth by remember { mutableStateOf("1") }
     var lDay by remember { mutableStateOf("1") }
@@ -201,8 +246,7 @@ private fun DateToolsCard() {
                     "公历 ${result.year}年${result.monthValue}月${result.dayOfMonth}日 $week",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Cinnabar,
-                    modifier = Modifier.clickable { /* 结果直接展示 */ }
+                    color = Cinnabar
                 )
             } else {
                 Text("请输入有效的农历日期（1900–2100 年）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -211,10 +255,94 @@ private fun DateToolsCard() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BaZiCard() {
+    val ctx = LocalContext.current
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var time by remember { mutableStateOf(LocalTime.of(12, 0)) }
+    val result = remember(date, time) {
+        runCatching { BaZi.calc(date, time.hour, time.minute) }.getOrNull()
+    }
+    Block(title = "四柱五行简盘（传统文化参考）") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("出生", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${date.year}-${"%02d".format(date.monthValue)}-${"%02d".format(date.dayOfMonth)}",
+                fontSize = 13.sp, color = Cinnabar, fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                    .clickable {
+                        DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            )
+            Text(
+                "%02d:%02d".format(time.hour, time.minute),
+                fontSize = 13.sp, color = Cinnabar, fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                    .clickable {
+                        TimePickerDialog(ctx, { _, h, m -> time = LocalTime.of(h, m) }, time.hour, time.minute, true).show()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            )
+            Text("时辰", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (result == null) {
+            Text("请输入有效的出生日期", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Block
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("年柱" to result.yearPillar, "月柱" to result.monthPillar, "日柱" to result.dayPillar, "时柱" to result.timePillar).forEach { (label, pillar) ->
+                Column(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)).padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(pillar, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BaZi.ELEMENTS.forEach { e ->
+                val count = result.wuXing[e] ?: 0
+                Text(
+                    "$e $count",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "日主 ${result.dayMaster}${result.dayMasterElement} · 属${result.zodiac} · 农历${result.lunarText}",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "纳音：" + result.naYin.joinToString(" · ") { "${it.first}${it.second}" },
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text("仅按历法换算展示干支与五行个数，不代表任何吉凶判断。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun DatePickChip(date: LocalDate, onClick: () -> Unit) {
     Text(
-        "${date.year}-${String.format("%02d", date.monthValue)}-${String.format("%02d", date.dayOfMonth)}",
+        "${date.year}-${"%02d".format(date.monthValue)}-${"%02d".format(date.dayOfMonth)}",
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         color = Cinnabar,
@@ -226,13 +354,22 @@ private fun DatePickChip(date: LocalDate, onClick: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsCard(prefs: Prefs, refresh: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
     val weekStart = remember(refresh) { prefs.weekStart }
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val themeMode = remember(refresh) { prefs.themeMode }
+    val palette = remember(refresh) { prefs.palette }
+    val senior = remember(refresh) { prefs.seniorMode }
+    val cellMode = remember(refresh) { prefs.cellMode }
     val remindersEnabled = remember(refresh) { prefs.remindersEnabled }
     val showHoliday = remember(refresh) { prefs.showHoliday }
+    val myZodiac = remember(refresh) { prefs.myZodiac }
+    val family = remember(refresh) { prefs.familyZodiacs.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
+    val remindFestival = remember(refresh) { prefs.remindFestival }
+    val leapCelebrate = remember(refresh) { prefs.leapMonthCelebrate }
 
     Block(title = "设置") {
         SettingRow(label = "每周起始日") {
@@ -244,18 +381,84 @@ private fun SettingsCard(prefs: Prefs, refresh: Int, onChanged: () -> Unit) {
             FilterChip(selected = byLiChun, onClick = { prefs.byLiChun = true; onChanged() }, label = { Text("立春", fontSize = 12.sp) })
         }
         SettingRow(label = "主题外观") {
-            FilterChip(selected = themeMode == "system", onClick = { prefs.themeMode = "system"; onChanged() }, label = { Text("跟随系统", fontSize = 12.sp) })
-            FilterChip(selected = themeMode == "light", onClick = { prefs.themeMode = "light"; onChanged() }, label = { Text("浅色", fontSize = 12.sp) })
-            FilterChip(selected = themeMode == "dark", onClick = { prefs.themeMode = "dark"; onChanged() }, label = { Text("深色", fontSize = 12.sp) })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterChip(selected = themeMode == "system", onClick = { prefs.themeMode = "system"; onChanged() }, label = { Text("跟随系统", fontSize = 12.sp) })
+                FilterChip(selected = themeMode == "light", onClick = { prefs.themeMode = "light"; onChanged() }, label = { Text("浅色", fontSize = 12.sp) })
+                FilterChip(selected = themeMode == "dark", onClick = { prefs.themeMode = "dark"; onChanged() }, label = { Text("深色", fontSize = 12.sp) })
+            }
+        }
+        SettingRow(label = "主题配色") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                PALETTES.forEach { p ->
+                    FilterChip(selected = palette == p.id, onClick = { prefs.palette = p.id; onChanged() }, label = { Text(p.label, fontSize = 12.sp) })
+                }
+            }
+        }
+        Text(
+            PALETTES.firstOrNull { it.id == palette }?.desc ?: "",
+            fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+        SettingRow(label = "长辈模式（放大字体 + 高对比度）") {
+            Switch(checked = senior, onCheckedChange = { prefs.seniorMode = it; onChanged() })
+        }
+        SettingRow(label = "日历格显示") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterChip(selected = cellMode == "festival", onClick = { prefs.cellMode = "festival"; onChanged() }, label = { Text("节日节气优先", fontSize = 12.sp) })
+                FilterChip(selected = cellMode == "lunar", onClick = { prefs.cellMode = "lunar"; onChanged() }, label = { Text("农历优先", fontSize = 12.sp) })
+                FilterChip(selected = cellMode == "minimal", onClick = { prefs.cellMode = "minimal"; onChanged() }, label = { Text("仅公历", fontSize = 12.sp) })
+            }
         }
         SettingRow(label = "显示休/班角标") {
             Switch(checked = showHoliday, onCheckedChange = { prefs.showHoliday = it; onChanged() })
         }
-        SettingRow(label = "日程提醒") {
-            Switch(checked = remindersEnabled, onCheckedChange = {
-                prefs.remindersEnabled = it
+        SettingRow(label = "我的生肖（黄历自动提示「今日冲你」）") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FilterChip(selected = myZodiac.isEmpty(), onClick = { prefs.myZodiac = ""; onChanged() }, label = { Text("不设置", fontSize = 12.sp) })
+                ZhiJi.ZODIACS.forEach { z ->
+                    FilterChip(selected = myZodiac == z, onClick = { prefs.myZodiac = if (myZodiac == z) "" else z; onChanged() }, label = { Text(z, fontSize = 12.sp) })
+                }
+            }
+        }
+        SettingRow(label = "家人生肖（可多选，冲煞时一并提醒）") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ZhiJi.ZODIACS.forEach { z ->
+                    FilterChip(
+                        selected = z in family,
+                        onClick = {
+                            val next = if (z in family) family - z else family + z
+                            prefs.familyZodiacs = next.joinToString(",")
+                            onChanged()
+                        },
+                        label = { Text(z, fontSize = 12.sp) }
+                    )
+                }
+            }
+        }
+        SettingRow(label = "农历生日遇闰月") {
+            FilterChip(selected = leapCelebrate, onClick = { prefs.leapMonthCelebrate = true; onChanged() }, label = { Text("闰月年按闰月过", fontSize = 12.sp) })
+            FilterChip(selected = !leapCelebrate, onClick = { prefs.leapMonthCelebrate = false; onChanged() }, label = { Text("一律按平月过", fontSize = 12.sp) })
+        }
+        SettingRow(label = "节气 / 传统节日 / 法定假日提前一天提醒（每天 9:00 检查）") {
+            Switch(checked = remindFestival, onCheckedChange = {
+                prefs.remindFestival = it
+                if (it) ReminderScheduler.scheduleFestivalCheck(ctx) else ReminderScheduler.cancelFestivalCheck(ctx)
                 onChanged()
             })
+        }
+        SettingRow(label = "日程提醒总开关") {
+            Switch(checked = remindersEnabled, onCheckedChange = {
+                prefs.remindersEnabled = it
+                ReminderScheduler.rescheduleAll(ctx)
+                onChanged()
+            })
+        }
+        SettingRow(label = "提醒可靠性") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { ReminderScheduler.openNotificationSettings(ctx) }) { Text("通知设置", fontSize = 12.sp) }
+                OutlinedButton(onClick = { ReminderScheduler.openBatterySettings(ctx) }) { Text("电池优化", fontSize = 12.sp) }
+                OutlinedButton(onClick = { ReminderScheduler.openExactAlarmSettings(ctx) }) { Text("精准闹钟", fontSize = 12.sp) }
+            }
         }
         Text(
             "节假日数据覆盖：" + HolidayRepo.yearRange().let { if (it.isEmpty()) "暂无" else "$it 年" },
@@ -277,12 +480,67 @@ private fun SettingRow(label: String, controls: @Composable () -> Unit) {
 }
 
 @Composable
+private fun BackupCard(prefs: Prefs, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(BackupManager.exportJson(ctx).toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess { Toast.makeText(ctx, "备份已导出", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(ctx, "导出失败：${it.message}", Toast.LENGTH_SHORT).show() }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("无法读取文件")
+                BackupManager.importJson(ctx, text)
+            }.onSuccess { count ->
+                ReminderScheduler.rescheduleAll(ctx)
+                onChanged()
+                Toast.makeText(ctx, "已导入 $count 条日程与设置", Toast.LENGTH_SHORT).show()
+            }.onFailure { Toast.makeText(ctx, "导入失败：${it.message}", Toast.LENGTH_SHORT).show() }
+        }
+    }
+    Block(title = "本地备份与恢复（不联网）") {
+        Text(
+            "把日程、纪念日、倒数日、生日与全部设置导出为一个 JSON 文件，换机或重装后可一键恢复。",
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = {
+                val d = LocalDate.now()
+                exportLauncher.launch("huangli-backup-${d.year}${"%02d".format(d.monthValue)}${"%02d".format(d.dayOfMonth)}.json")
+            }) { Text("导出备份") }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("导入备份") }
+        }
+    }
+}
+
+@Composable
 private fun AboutCard() {
     val uri = LocalUriHandler.current
-    Block(title = "关于岁序") {
-        Text("岁序 SuiXu · 离线万年历与传统黄历", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        Text("版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(6.dp))
+    var dialog by remember { mutableStateOf<String?>(null) }
+    Block(title = "关于${AppInfo.APP_CN}") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painter = painterResource(R.drawable.ic_logo),
+                contentDescription = "${AppInfo.APP_CN} LOGO",
+                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(15.dp))
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(AppInfo.APP_CN, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("${AppInfo.APP_EN} · 离线万年历与传统黄历", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("版本 ${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）· 构建于 ${AppInfo.BUILD_DATE}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
             "一款完全离线的开源万年历：公历/农历/干支/节气/法定节假日、每日黄历、十二时辰吉凶、择吉、日程提醒、农历生日与桌面小组件。不申请网络权限，不收集任何数据，日程与设置仅保存在本机。",
             fontSize = 12.sp,
@@ -290,17 +548,27 @@ private fun AboutCard() {
             color = MaterialTheme.colorScheme.onBackground
         )
         Spacer(Modifier.height(6.dp))
+        Text("联系邮箱（点击发邮件）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "开源地址（点击在浏览器打开）",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "https://github.com/looomix/suixu",
+            AppInfo.EMAIL,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable { runCatching { uri.openUri("https://github.com/looomix/suixu") } }
+            modifier = Modifier.clickable { runCatching { uri.openUri("mailto:${AppInfo.EMAIL}") } }
         )
+        Spacer(Modifier.height(6.dp))
+        Text("开源地址（点击在浏览器打开）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            AppInfo.REPO,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable { runCatching { uri.openUri(AppInfo.REPO) } }
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { dialog = "changelog" }) { Text("更新日志", fontSize = 12.sp) }
+            OutlinedButton(onClick = { dialog = "license" }) { Text("开源许可", fontSize = 12.sp) }
+            OutlinedButton(onClick = { runCatching { uri.openUri(AppInfo.ISSUES) } }) { Text("问题反馈", fontSize = 12.sp) }
+        }
         Spacer(Modifier.height(6.dp))
         Text("开源致谢", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
@@ -315,10 +583,40 @@ private fun AboutCard() {
         Spacer(Modifier.height(8.dp))
         Text("免责声明", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "本应用永久免费、无广告、无内购、无账号。黄历、宜忌、冲煞、时辰吉凶、择吉结果等均来源于传统民俗文化与公开历法算法，仅供传统文化参考与娱乐，不构成医疗、法律、投资、婚嫁、出行等任何现实决策依据，请理性看待、切勿迷信。",
+            "本应用永久免费、无广告、无内购、无账号。黄历、宜忌、冲煞、时辰吉凶、择吉结果、四柱五行简盘等均来源于传统民俗文化与公开历法算法，仅供传统文化参考与娱乐，不构成医疗、法律、投资、婚嫁、出行等任何现实决策依据，请理性看待、切勿迷信。",
             fontSize = 12.sp,
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    when (dialog) {
+        "changelog" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("更新日志", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(AppInfo.CHANGELOG, fontSize = 12.sp, lineHeight = 19.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = null }) { Text("关闭") } }
+        )
+        "license" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("开源许可", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        "${AppInfo.APP_CN} ${AppInfo.APP_EN}\nCopyright 2026 looomix\n\n" +
+                            "本应用以 ${AppInfo.LICENSE} 开源。你可以在遵守该协议的前提下自由使用、修改与分发。\n\n" +
+                            "第三方组件：\n· lunar-java（Copyright 6tail，MIT License）\n· holiday-cn（Copyright NateScarlet，MIT License）\n· AndroidX / Jetpack Compose / Material Components（Apache-2.0）\n\n" +
+                            "本应用为干净室（clean-room）独立实现：未使用、未反编译、未复制任何第三方闭源应用的代码、资源、字体、文案或界面素材。\n\n" +
+                            "LOGO 采用字体轮廓转矢量绘制（Noto Serif CJK，SIL Open Font License 1.1）。",
+                        fontSize = 12.sp, lineHeight = 19.sp
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = null }) { Text("关闭") } }
         )
     }
 }
