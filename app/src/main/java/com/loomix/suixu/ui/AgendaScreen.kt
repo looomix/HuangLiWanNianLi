@@ -97,28 +97,27 @@ fun AgendaScreen(
         contentPadding = PaddingValues(vertical = 8.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "日程",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        "日程提醒 · 纪念日 · 倒数日 · 生日（农历可换算）",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    FilledTonalButton(onClick = { showAdd = true }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.width(18.dp).height(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("添加")
+                    }
                 }
-                FilledTonalButton(onClick = { showAdd = true }) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.width(18.dp).height(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("添加")
-                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "日程提醒 · 纪念日 · 倒数日 · 生日（农历可换算）",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -355,7 +354,7 @@ private fun AddEventDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
                         TimePickerDialog(ctx, { _, h, m ->
-                            timeHm = String.format("%02d:%02d", h, m)
+                            timeHm = "%02d:%02d".format(h, m)
                         }, 9, 0, true).show()
                     }) { Text(if (timeHm.isBlank()) "设置时间" else "时间 $timeHm") }
                     if (timeHm.isNotBlank()) {

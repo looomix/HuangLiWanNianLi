@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,11 +51,13 @@ import com.loomix.suixu.core.Glossary
 import com.loomix.suixu.core.HourFortune
 import com.loomix.suixu.data.Prefs
 import com.loomix.suixu.ui.theme.Cinnabar
+import com.loomix.suixu.ui.theme.Gold
 import com.loomix.suixu.ui.theme.JiRed
 import com.loomix.suixu.ui.theme.YiGreen
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlmanacDetailScreen(
     date: LocalDate,
@@ -73,7 +76,10 @@ fun AlmanacDetailScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -259,7 +265,7 @@ private fun HeaderCard(a: DayAlmanac, onTerm: (String) -> Unit) {
             StatBox(
                 label = "值神",
                 value = a.tianShen,
-                accent = if (a.tianShenLuck == "吉") YiGreen else JiRed,
+                accent = if (a.tianShenLuck == "吉") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                 sub = "${a.tianShenType}·${a.tianShenLuck}",
                 modifier = Modifier.weight(1f),
                 onClick = { onTerm(a.tianShen) }
@@ -275,7 +281,7 @@ private fun HeaderCard(a: DayAlmanac, onTerm: (String) -> Unit) {
             StatBox(
                 label = "星宿",
                 value = "${a.xiu}宿",
-                accent = if (a.xiuLuck == "吉") YiGreen else JiRed,
+                accent = if (a.xiuLuck == "吉") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                 sub = a.xiuLuck.ifEmpty { "平" },
                 modifier = Modifier.weight(1f),
                 onClick = { onTerm(a.xiu) }
@@ -311,6 +317,7 @@ private fun StatBox(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun YiJiCard(a: DayAlmanac, onTerm: (String) -> Unit) {
     SectionCard {
@@ -318,8 +325,8 @@ private fun YiJiCard(a: DayAlmanac, onTerm: (String) -> Unit) {
             badge = "宜",
             badgeBg = YiGreen,
             items = a.yi,
-            itemColor = YiGreen,
-            itemBg = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+            itemColor = MaterialTheme.colorScheme.tertiary,
+            itemBg = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
             emptyText = "诸事不宜",
             onTerm = onTerm
         )
@@ -328,8 +335,8 @@ private fun YiJiCard(a: DayAlmanac, onTerm: (String) -> Unit) {
             badge = "忌",
             badgeBg = JiRed,
             items = a.ji,
-            itemColor = JiRed,
-            itemBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+            itemColor = MaterialTheme.colorScheme.primary,
+            itemBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
             emptyText = "百无禁忌",
             onTerm = onTerm
         )
@@ -379,18 +386,18 @@ private fun ShenShaCard(a: DayAlmanac, onTerm: (String) -> Unit) {
     if (a.jiShen.isEmpty() && a.xiongSha.isEmpty()) return
     SectionCard(title = "神煞") {
         if (a.jiShen.isNotEmpty()) {
-            Text("吉神宜趋", fontSize = 12.sp, color = YiGreen, fontWeight = FontWeight.Medium)
+            Text("吉神宜趋", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                a.jiShen.forEach { TermChip(text = it, textColor = YiGreen, bg = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f), onClick = { onTerm(it) }) }
+                a.jiShen.forEach { TermChip(text = it, textColor = MaterialTheme.colorScheme.tertiary, bg = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f), onClick = { onTerm(it) }) }
             }
             Spacer(Modifier.height(10.dp))
         }
         if (a.xiongSha.isNotEmpty()) {
-            Text("凶煞宜忌", fontSize = 12.sp, color = JiRed, fontWeight = FontWeight.Medium)
+            Text("凶煞宜忌", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                a.xiongSha.forEach { TermChip(text = it, textColor = JiRed, bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f), onClick = { onTerm(it) }) }
+                a.xiongSha.forEach { TermChip(text = it, textColor = MaterialTheme.colorScheme.primary, bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f), onClick = { onTerm(it) }) }
             }
         }
     }
@@ -442,7 +449,7 @@ private fun HourRow(h: HourFortune, onTerm: (String) -> Unit) {
                 "${h.zhi}时",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (h.isCurrent) Cinnabar else MaterialTheme.colorScheme.onBackground,
+                color = if (h.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.width(44.dp)
             )
             Text(h.ganZhi, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
@@ -459,7 +466,7 @@ private fun HourRow(h: HourFortune, onTerm: (String) -> Unit) {
             }
             if (h.isCurrent) {
                 Spacer(Modifier.width(4.dp))
-                Text("当前", fontSize = 10.sp, color = Cinnabar, fontWeight = FontWeight.Bold)
+                Text("当前", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         }
         val detail = buildString {
