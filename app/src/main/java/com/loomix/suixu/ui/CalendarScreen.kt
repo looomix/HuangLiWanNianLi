@@ -293,7 +293,7 @@ private fun YearView(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Text("点月份进入月历，点日期看当天黄历", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("点月份或日期看黄历", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = { onYearChange(year - 1) }, enabled = year > START_YEAR) {
                     Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "上一年")
