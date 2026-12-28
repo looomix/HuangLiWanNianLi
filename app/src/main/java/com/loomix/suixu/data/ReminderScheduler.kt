@@ -68,7 +68,8 @@ object ReminderScheduler {
         val prefs = Prefs(context)
         if (!prefs.remindersEnabled) {
             cancelAllEvents(context)
-            cancelFestivalCheck(context)
+            // 节气/节日提醒是独立开关，由 scheduleFestivalCheck 按 remindFestival 自行调度或取消
+            scheduleFestivalCheck(context)
             return
         }
         val now = LocalDateTime.now()

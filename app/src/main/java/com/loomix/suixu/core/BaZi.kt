@@ -60,10 +60,10 @@ object BaZi {
             dayMaster = dayGan,
             dayMasterElement = GAN_ELEMENT[dayGan] ?: "",
             naYin = listOf(
-                "年柱" to (lunar.yearNaYin ?: ""),
-                "月柱" to (lunar.monthNaYin ?: ""),
-                "日柱" to (lunar.dayNaYin ?: ""),
-                "时柱" to (lunar.timeNaYin ?: "")
+                "年柱" to (ec.yearNaYin ?: ""),
+                "月柱" to (ec.monthNaYin ?: ""),
+                "日柱" to (ec.dayNaYin ?: ""),
+                "时柱" to (ec.timeNaYin ?: "")
             ),
             zodiac = lunar.yearShengXiao ?: "",
             lunarText = "${lunar.monthInChinese}月${lunar.dayInChinese} ${lunar.timeZhi}时"

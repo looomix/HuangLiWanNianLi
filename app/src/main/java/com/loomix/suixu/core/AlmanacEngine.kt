@@ -26,7 +26,7 @@ object AlmanacEngine {
         val lunar = solar.lunar
         val times = lunar.times
 
-        val hourIdxNow = now?.let { currentHourIndex(it.hour) }
+        val hourIdxNow = now?.takeIf { it.toLocalDate() == date }?.let { currentHourIndex(it.hour) }
 
         val hours = times.mapIndexed { idx, t ->
             t.toHourFortune(isCurrent = hourIdxNow == idx)
@@ -99,7 +99,11 @@ object AlmanacEngine {
      * 若该农历月/日在该年不存在（如三十），自动回退到当月最后一天。
      */
     fun lunarBirthdayToSolar(year: Int, lunarMonth: Int, lunarDay: Int): LocalDate {
-        val lunar = Lunar.fromYmd(year, lunarMonth, lunarDay)
+        require(lunarMonth in -12..-1 || lunarMonth in 1..12) { "invalid lunar month $lunarMonth" }
+        val monthInfo = com.nlf.calendar.LunarYear.fromYear(year).getMonth(lunarMonth)
+            ?: throw IllegalArgumentException("lunar month $lunarMonth not found in $year")
+        val day = lunarDay.coerceIn(1, monthInfo.dayCount)
+        val lunar = Lunar.fromYmd(year, lunarMonth, day)
         val s = lunar.solar
         return LocalDate.of(s.year, s.month, s.day)
     }
@@ -110,7 +114,7 @@ object AlmanacEngine {
         return kotlin.math.abs(l.month) to l.day
     }
 
-    private fun currentHourIndex(hour: Int): Int = if (hour == 23) 12 else hour / 2
+    internal fun currentHourIndex(hour: Int): Int = if (hour == 23) 12 else (hour + 1) / 2
 
     private fun LunarTime.toHourFortune(isCurrent: Boolean): HourFortune {
         val yiList: List<String> = yi ?: emptyList()

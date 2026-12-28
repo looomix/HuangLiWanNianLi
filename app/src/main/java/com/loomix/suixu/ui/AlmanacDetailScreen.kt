@@ -70,6 +70,7 @@ import com.loomix.suixu.ui.theme.Gold
 import com.loomix.suixu.ui.theme.JiRed
 import com.loomix.suixu.ui.theme.YiGreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -89,8 +90,15 @@ fun AlmanacDetailScreen(
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val myZodiac = remember(refresh) { prefs.myZodiac }
     val familyZodiacs = remember(refresh) { prefs.familyZodiacs.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet() }
-    val a = remember(date, refresh) {
-        AlmanacEngine.day(date, byLiChun, LocalDateTime.now())
+    var clockNow by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            clockNow = LocalDateTime.now()
+        }
+    }
+    val a = remember(date, refresh, clockNow) {
+        AlmanacEngine.day(date, byLiChun, clockNow)
     }
     var dialogTerm by remember { mutableStateOf<String?>(null) }
     val scrollState = rememberScrollState()
@@ -121,7 +129,7 @@ fun AlmanacDetailScreen(
             val target = anchors[key]
             if (target != null) {
                 anchorScrolled = true
-                scrollState.scrollTo(target.coerceAtLeast(0))
+                scrollState.scrollTo(target.coerceIn(0, scrollState.maxValue))
             }
         }
     }
@@ -183,7 +191,7 @@ fun AlmanacDetailScreen(
                         if (sharing) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Filled.Share, contentDescription = "分享今日黄历卡片", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Share, contentDescription = "分享黄历卡片", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                     IconButton(onClick = { onOpenDate(date.minusDays(1)) }) {
@@ -212,7 +220,7 @@ fun AlmanacDetailScreen(
                                 )
                                 .clickable {
                                     val target = anchors[key] ?: 0
-                                    scope.launch { scrollState.animateScrollTo(target) }
+                                    scope.launch { scrollState.animateScrollTo(target.coerceIn(0, scrollState.maxValue)) }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
@@ -245,23 +253,27 @@ fun AlmanacDetailScreen(
                 .verticalScroll(scrollState)
                 .padding(bottom = 24.dp)
         ) {
+            fun anchorMod(key: String): Modifier = Modifier.onGloballyPositioned { coords ->
+                val absY = (coords.positionInParent().y + scrollState.value).toInt()
+                if (anchors[key] != absY) anchors = anchors + (key to absY)
+            }
             PersonalAlertCard(a = a, myZodiac = myZodiac, familyZodiacs = familyZodiacs)
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("top" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("top")) {
                 HeaderCard(a = a, onTerm = { dialogTerm = it })
             }
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("yiji" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("yiji")) {
                 YiJiCard(a = a, onTerm = { dialogTerm = it })
             }
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("shensha" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("shensha")) {
                 ShenShaCard(a = a, onTerm = { dialogTerm = it })
             }
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("wuhou" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("wuhou")) {
                 WuHouCard(a = a, onTerm = { dialogTerm = it })
             }
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("hours" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("hours")) {
                 HoursCard(a = a, onTerm = { dialogTerm = it })
             }
-            Box(Modifier.onGloballyPositioned { anchors = anchors + ("misc" to it.positionInParent().y.toInt()) }) {
+            Box(anchorMod("misc")) {
                 MiscCard(a = a, onTerm = { dialogTerm = it })
             }
             Text(
@@ -287,10 +299,11 @@ private fun PersonalAlertCard(a: DayAlmanac, myZodiac: String, familyZodiacs: Se
     val hitMe = myZodiac.isNotEmpty() && myZodiac == chong
     val hitFamily = chong in familyZodiacs
     if (!hitMe && !hitFamily) return
+    val dayWord = if (a.date == LocalDate.now()) "今日" else "${a.date.monthValue}月${a.date.dayOfMonth}日"
     val msg = when {
-        hitMe && hitFamily -> "今日冲${chong}：既冲你本人，也冲属${chong}的家人，重大事项建议另择吉日。"
-        hitMe -> "今日冲${chong}，正冲你本人。行事宜稳妥，重大决策可参考「择吉」另选日子。"
-        else -> "今日冲${chong}，冲属${chong}的家人，记得提醒 TA 行事宜稳。"
+        hitMe && hitFamily -> "${dayWord}冲${chong}：既冲你本人，也冲属${chong}的家人，重大事项建议另择吉日。"
+        hitMe -> "${dayWord}冲${chong}，正冲你本人。行事宜稳妥，重大决策可参考「择吉」另选日子。"
+        else -> "${dayWord}冲${chong}，冲属${chong}的家人，记得提醒 TA 行事宜稳。"
     }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
@@ -644,9 +657,9 @@ private fun HoursCard(a: DayAlmanac, onTerm: (String) -> Unit) {
     SectionCard(title = "时辰吉凶") {
         // 今日吉时速览
         Row(verticalAlignment = Alignment.Top) {
-            Text("今日吉时", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
+            Text("当日吉时", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, end = 8.dp))
             if (goodHours.isEmpty()) {
-                Text("今日无标注吉时", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                Text("当日无标注吉时", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     goodHours.take(4).forEach { h ->

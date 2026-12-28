@@ -131,8 +131,9 @@ fun CalendarScreen(
             weekStart = weekStart,
             showHoliday = showHoliday,
             onPickMonth = { m ->
+                val targetMonthPage = monthIndexOf(yearViewYear, m)
                 yearView = false
-                scope.launch { pagerState.scrollToPage(monthIndexOf(year, m)) }
+                scope.launch { pagerState.scrollToPage(targetMonthPage) }
             },
             onPickDate = onOpenDetail,
             onClose = { yearView = false }

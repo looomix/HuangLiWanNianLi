@@ -128,7 +128,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 )
                 rv.setTextViewText(
                     R.id.widget_ji,
-                    "忌 " + if (a.ji.isEmpty()) "诸事不宜" else a.ji.take(5).joinToString(" ")
+                    "忌 " + if (a.ji.isEmpty()) "百无禁忌" else a.ji.take(5).joinToString(" ")
                 )
                 val footer = buildList {
                     add("黄历万年历")
@@ -192,11 +192,7 @@ class BigTodayWidgetProvider : AppWidgetProvider() {
                 rv.setTextViewText(R.id.widget_big_day, today.dayOfMonth.toString())
                 rv.setTextViewText(R.id.widget_big_month_week, "${today.monthValue}月 · ${a.weekCn}")
                 rv.setTextViewText(R.id.widget_big_lunar, "${a.lunarShort} · ${a.ganZhiYear}年")
-                val badge = when {
-                    a.tianShenLuck == "吉" && a.zhiXing !in setOf("破", "闭") -> "吉日"
-                    a.tianShenLuck != "吉" || a.zhiXing in setOf("破", "闭") -> "平慎"
-                    else -> "平日"
-                }
+                val badge = if (a.tianShenLuck == "吉" && a.zhiXing !in setOf("破", "闭")) "吉日" else "平慎"
                 rv.setTextViewText(R.id.widget_big_badge, badge)
                 rv.setInt(R.id.widget_big_badge, "setBackgroundColor", if (badge == "吉日") 0xFFB5432A.toInt() else 0xFF8B7F70.toInt())
                 rv.setTextViewText(R.id.widget_big_yi, "宜 " + if (a.yi.isEmpty()) "诸事不宜" else a.yi.take(6).joinToString(" "))

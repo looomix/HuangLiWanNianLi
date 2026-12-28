@@ -307,10 +307,13 @@ fun ZhiJiScreen(
                     val (m, d) = AlmanacEngine.solarToLunar(item.parsedDate())
                     item.copy(lunarMonth = kotlin.math.abs(m), lunarDay = d)
                 } else item
-                EventStore.upsert(ctx, toSave)
-                ReminderScheduler.rescheduleAll(ctx)
-                prefill = null
-                Toast.makeText(ctx, "已加入日程", Toast.LENGTH_SHORT).show()
+                runCatching { EventStore.upsert(ctx, toSave) }
+                    .onSuccess {
+                        runCatching { ReminderScheduler.rescheduleAll(ctx) }
+                        prefill = null
+                        Toast.makeText(ctx, "已加入日程", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { Toast.makeText(ctx, "保存失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show() }
             }
         )
     }

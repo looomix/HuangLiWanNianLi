@@ -21,6 +21,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val minutes = intent.getIntExtra(ReminderScheduler.EXTRA_REMIND_MINUTES, item.remindMinutes)
         val idx = intent.getIntExtra(ReminderScheduler.EXTRA_REMIND_INDEX, 0)
         val prefs = Prefs(context)
+        if (!prefs.remindersEnabled || item.done) return
 
         // 循环条目先重排下一次，避免本次因无权限未发出导致后续提醒一起丢失
         val recurring = item.effectiveRule() != Recurrence.NONE || item.type == EventStore.TYPE_BIRTHDAY

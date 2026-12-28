@@ -64,7 +64,7 @@ object PosterShare {
 
     fun openShare(context: Context, uri: android.net.Uri, a: DayAlmanac) {
         context.startActivity(
-            Intent.createChooser(buildShareIntent(context, uri, a), "分享今日黄历")
+            Intent.createChooser(buildShareIntent(context, uri, a), "分享黄历卡片")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
@@ -91,7 +91,7 @@ object PosterShare {
         c.drawCircle(w / 2f, h * 0.42f, w * 0.38f, ring)
 
         // 米白日历卡
-        val card = RectF(90f, 170f, w - 90f, h - 330f)
+        val card = RectF(90f, 170f, w - 90f, h - 290f)
         val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FDF7EA") }
         c.drawRoundRect(card, 44f, 44f, cardPaint)
         // 页眉
@@ -163,12 +163,17 @@ object PosterShare {
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 38f; color = Color.parseColor("#1F1B18") }
             val maxW = card.right - 70f - (card.left + 190f)
             val lines = wrap(body, p, maxW)
-            var ly = y
-            lines.take(4).forEach { line ->
-                c.drawText(line, card.left + 190f, ly, p)
-                ly += 56f
+            val shown = lines.take(2).toMutableList()
+            if (lines.size > 2 && shown.isNotEmpty()) {
+                val last = shown.last()
+                shown[shown.lastIndex] = if (last.length > 1) last.dropLast(1) + "…" else last
             }
-            y = ly + 44f
+            var ly = y
+            shown.forEach { line ->
+                c.drawText(line, card.left + 190f, ly, p)
+                ly += 50f
+            }
+            y = (ly - 50f).coerceAtLeast(y) + 96f
         }
         drawYiJi("宜", Color.parseColor("#2E7D57"), a.yi)
         drawYiJi("忌", Color.parseColor("#B5432A"), a.ji)
@@ -178,7 +183,7 @@ object PosterShare {
             append("冲${a.chongDesc} 煞${a.sha}")
             if (a.taiShen.isNotEmpty()) append(" · 胎神 ${a.taiShen.take(12)}")
         }
-        text(extra, 32f, Color.parseColor("#6B5E50"), w / 2f, (card.bottom - 110f).coerceAtLeast(y + 10f), center = true)
+        text(extra, 32f, Color.parseColor("#6B5E50"), w / 2f, card.bottom - 44f, center = true)
 
         // 底部字标
         val bp2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {

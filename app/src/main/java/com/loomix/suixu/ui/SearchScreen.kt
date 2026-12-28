@@ -67,7 +67,7 @@ fun SearchScreen(
     val upcoming = remember(refresh, today.toEpochDay()) { runCatching { Festivals.upcoming(today, 370) }.getOrDefault(emptyList()) }
     val leap = remember(refresh) { prefs.leapMonthCelebrate }
 
-    val hits: List<SearchHit> = remember(q, events, upcoming, today.toEpochDay()) {
+    val hits: List<SearchHit> = remember(q, events, upcoming, leap, today.toEpochDay()) {
         val key = q.trim()
         if (key.isEmpty()) emptyList() else buildList {
             val parsed = UiLogic.parseFlexibleDate(key, today)

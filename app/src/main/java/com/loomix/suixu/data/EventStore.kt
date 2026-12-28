@@ -269,19 +269,18 @@ object EventStore {
         return years.coerceAtLeast(0)
     }
 
-    private fun nextLunarBirthday(lunarMonth: Int, lunarDay: Int, today: LocalDate, leapMonthCelebrate: Boolean): LocalDate {
+    internal fun nextLunarBirthday(lunarMonth: Int, lunarDay: Int, today: LocalDate, leapMonthCelebrate: Boolean): LocalDate {
         var year = today.year
-        repeat(3) {
+        repeat(4) {
             val solar = runCatching {
-                val leap = if (leapMonthCelebrate) runCatching { LunarYear.fromYear(year).leapMonth }.getOrDefault(0) else 0
+                val leap = if (leapMonthCelebrate) LunarYear.fromYear(year).leapMonth else 0
                 val m = if (leap > 0 && leap == lunarMonth) -lunarMonth else lunarMonth
-                val l = Lunar.fromYmd(year, m, lunarDay)
-                val s = l.solar
-                LocalDate.of(s.year, s.month, s.day)
+                AlmanacEngine.lunarBirthdayToSolar(year, m, lunarDay)
             }.getOrNull()
             if (solar != null && !solar.isBefore(today)) return solar
             year += 1
         }
-        return today
+        // 理论上 4 个农历年内必有该月；极端闰月配置兜底顺延一年而非回退到今天
+        return runCatching { AlmanacEngine.lunarBirthdayToSolar(year, lunarMonth, lunarDay) }.getOrDefault(today.plusYears(1))
     }
 }

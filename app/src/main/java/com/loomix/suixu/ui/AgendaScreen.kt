@@ -3,6 +3,7 @@ package com.loomix.suixu.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -114,7 +115,7 @@ fun AgendaScreen(
 ) {
     val ctx = LocalContext.current
     val leap = remember(refresh) { prefs.leapMonthCelebrate }
-    var events by remember { mutableStateOf(EventStore.load(ctx)) }
+    var events by remember(refresh, today.toEpochDay()) { mutableStateOf<List<EventItem>>(EventStore.load(ctx).toList()) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -159,10 +160,10 @@ fun AgendaScreen(
     }
 
     fun reload() {
-        events = EventStore.load(ctx)
+        events = EventStore.load(ctx).toList()
     }
 
-    val sorted = remember(events, leap) {
+    val sorted = remember(events, today, leap) {
         events.sortedWith(
             compareByDescending<EventItem> { it.pinned }
                 .thenBy { it.done }
@@ -283,21 +284,33 @@ fun AgendaScreen(
                         if (d != null) onOpenDetail(d)
                     },
                     onToggleDone = {
-                        EventStore.upsert(ctx, item.copy(done = !item.done))
-                        ReminderScheduler.rescheduleAll(ctx)
+                        val next = item.copy(done = !item.done)
+                        runCatching { EventStore.upsert(ctx, next) }
+                            .onSuccess {
+                                runCatching { ReminderScheduler.rescheduleAll(ctx) }
+                                if (next.done) runCatching { ReminderScheduler.clearNotifications(ctx, item.id) }
+                            }
+                            .onFailure { Toast.makeText(ctx, "保存失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show() }
                         reload()
                     },
                     onTogglePin = {
-                        EventStore.upsert(ctx, item.copy(pinned = !item.pinned))
+                        runCatching { EventStore.upsert(ctx, item.copy(pinned = !item.pinned)) }
+                            .onFailure { Toast.makeText(ctx, "保存失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show() }
                         reload()
                     },
                     onDelete = {
-                        EventStore.delete(ctx, item.id)
-                        ReminderScheduler.cancel(ctx, item.id)
-                        ReminderScheduler.clearNotifications(ctx, item.id)
-                        ReminderScheduler.rescheduleAll(ctx)
+                        val deleted = runCatching {
+                            EventStore.delete(ctx, item.id)
+                            ReminderScheduler.cancel(ctx, item.id)
+                            ReminderScheduler.clearNotifications(ctx, item.id)
+                            ReminderScheduler.rescheduleAll(ctx)
+                            true
+                        }.getOrElse {
+                            Toast.makeText(ctx, "删除失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show()
+                            false
+                        }
                         reload()
-                        scope.launch {
+                        if (deleted) scope.launch {
                             snackbarHost.currentSnackbarData?.dismiss()
                             val r = snackbarHost.showSnackbar(
                                 message = "已删除「${item.title}」",
@@ -305,8 +318,9 @@ fun AgendaScreen(
                                 duration = androidx.compose.material3.SnackbarDuration.Short
                             )
                             if (r == SnackbarResult.ActionPerformed) {
-                                EventStore.upsert(ctx, item)
-                                ReminderScheduler.rescheduleAll(ctx)
+                                runCatching { EventStore.upsert(ctx, item) }
+                                    .onFailure { Toast.makeText(ctx, "撤销失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show() }
+                                runCatching { ReminderScheduler.rescheduleAll(ctx) }
                                 reload()
                             }
                         }
@@ -320,15 +334,23 @@ fun AgendaScreen(
     if (showAdd) {
         AddEventDialog(
             onDismiss = { showAdd = false },
-            onSave = { item ->
+            onSave = onSaveEvent@{ item ->
                 val toSave = if (item.type == EventStore.TYPE_BIRTHDAY && item.lunar) {
                     // 农历生日：把所选公历日期换算成农历月/日存下来
                     val (m, d) = absLunar(AlmanacEngine.solarToLunar(item.parsedDate()))
                     item.copy(lunarMonth = m, lunarDay = d)
                 } else item
-                EventStore.upsert(ctx, toSave)
-                ReminderScheduler.cancel(ctx, toSave.id)
-                ReminderScheduler.rescheduleAll(ctx)
+                val saved = runCatching { EventStore.upsert(ctx, toSave); true }.getOrElse {
+                    Toast.makeText(ctx, "保存失败：${it.message ?: "存储异常"}", Toast.LENGTH_SHORT).show()
+                    false
+                }
+                if (!saved) {
+                    showAdd = false
+                    reload()
+                    return@onSaveEvent
+                }
+                runCatching { ReminderScheduler.cancel(ctx, toSave.id) }
+                runCatching { ReminderScheduler.rescheduleAll(ctx) }
                 if (toSave.timeHm.isNotBlank() && prefs.remindersEnabled &&
                     Build.VERSION.SDK_INT >= 33 &&
                     ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
