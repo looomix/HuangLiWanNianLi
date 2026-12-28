@@ -13,30 +13,19 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Commit CalendarScreen subtitle fix
+      - name: Sync exact AppRoot.kt and push
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('app/src/main/java/com/loomix/suixu/ui/CalendarScreen.kt')
-          s = p.read_text(encoding='utf-8')
-          old = '点月份进入月历，点日期看当天黄历'
-          new = '点月份或日期看黄历'
-          if old in s:
-              p.write_text(s.replace(old, new), encoding='utf-8')
-              print('patched')
-          elif new in s:
-              print('already patched')
-          else:
-              raise SystemExit('expected subtitle text not found')
-          PY
+          curl -fL --retry 3 -o /tmp/AppRoot.kt https://aka.doubaocdn.com/s/AeAIr3o4hv
+          echo "28aa33d13941c7f4280ae87f99f1ac4ca2bc008d37e27e5ccaf652e6aaaedfc9  /tmp/AppRoot.kt" | sha256sum -c -
+          cp /tmp/AppRoot.kt app/src/main/java/com/loomix/suixu/ui/AppRoot.kt
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/java/com/loomix/suixu/ui/CalendarScreen.kt
+          git add app/src/main/java/com/loomix/suixu/ui/AppRoot.kt
           if git diff --cached --quiet; then
             echo "nothing to commit"
           else
-            git commit -m "fix(ui): keep year view subtitle on a single line and retain overlay state"
+            git commit -m "fix(ui): hoist root SaveableStateHolder above early returns so search query survives detail"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
@@ -46,9 +35,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          curl -fL --retry 3 -o huangliwannianli-v1.1.1.apk https://aka.doubaocdn.com/s/yEcRiUvX2g
-          echo "89bbecf78526b876c6f8d0c7ab2eba0967c087dc9aa0ad3548b355810514e0b3  huangliwannianli-v1.1.1.apk" | sha256sum -c -
-          echo "89bbecf78526b876c6f8d0c7ab2eba0967c087dc9aa0ad3548b355810514e0b3  huangliwannianli-v1.1.1.apk" > huangliwannianli-v1.1.1.apk.sha256
+          curl -fL --retry 3 -o huangliwannianli-v1.1.1.apk https://aka.doubaocdn.com/s/vMPBfIN5yK
+          echo "328b009143aec6a62f2321ae37d5b8b65df717def392a5427072f9a9597b1e98  huangliwannianli-v1.1.1.apk" | sha256sum -c -
+          echo "328b009143aec6a62f2321ae37d5b8b65df717def392a5427072f9a9597b1e98  huangliwannianli-v1.1.1.apk" > huangliwannianli-v1.1.1.apk.sha256
           gh release upload v1.1.1 huangliwannianli-v1.1.1.apk huangliwannianli-v1.1.1.apk.sha256 --clobber
           cat > notes.md <<'EOF'
           ## 黄历万年历 HuangLiWanNianLi v1.1.1（versionCode 3）
@@ -85,6 +74,6 @@ jobs:
 
           ### 文件校验
           - `huangliwannianli-v1.1.1.apk` 大小：1,451,690 字节
-          - SHA-256：`89bbecf78526b876c6f8d0c7ab2eba0967c087dc9aa0ad3548b355810514e0b3`
+          - SHA-256：`328b009143aec6a62f2321ae37d5b8b65df717def392a5427072f9a9597b1e98`
           EOF
           gh release edit v1.1.1 --notes-file notes.md
