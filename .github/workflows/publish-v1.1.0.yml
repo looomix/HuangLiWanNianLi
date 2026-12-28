@@ -1,0 +1,58 @@
+name: Publish v1.1.0 Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-v1.1.0.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed APK
+        run: |
+          set -euo pipefail
+          curl -fL --retry 10 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 300 \
+            -o "huangliwannianli-v1.1.0.apk" "https://aka.doubaocdn.com/s/hQbGrRAeYA"
+      - name: Verify checksum
+        run: |
+          set -euo pipefail
+          echo "322c11a0c2b7b41cd345f925b7564dd2a230ef17625061e7609428367f199a33  huangliwannianli-v1.1.0.apk" | sha256sum -c -
+          ls -l huangliwannianli-v1.1.0.apk
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          ## 黄历万年历 v1.1.0 · HuangLiWanNianLi
+
+          完全离线、无广告、无内购、无账号的开源 Android 万年历（minSdk 26 / Android 8.0+）。
+          本安装包为正式签名 release APK，可直接覆盖升级早期「岁序 SuiXu」v1.0.0（包名一致）。
+
+          ### 更新亮点
+          - 品牌焕新：中文名「黄历万年历」，英文名 HuangLiWanNianLi，全新纯矢量国风 LOGO
+          - 每日黄历分享海报、择吉热力图与吉时推荐、年视图、七十二候物候卡片
+          - 黄历词典独立页、全局搜索、长按快捷方式、4x2 大号小组件
+          - 个人生肖冲煞提醒、节气/节日/法定假日提前提醒、四柱五行简盘
+          - 日程重复/多提醒/置顶/颜色标签/删除撤销、农历生日闰月策略
+          - 本地备份恢复、长辈模式、四套国风配色、深浅色同步
+
+          ### 校验信息
+          - 文件：`huangliwannianli-v1.1.0.apk`（1,435,326 字节）
+          - 版本：1.1.0 (versionCode 2)，包名 com.loomix.suixu
+          - SHA-256：`322c11a0c2b7b41cd345f925b7564dd2a230ef17625061e7609428367f199a33`
+          - 证书 SHA-256：`acb49fef5a23324e0f19f5544b640e37294907d4afbf226ef24c7339ee54e1ed`
+
+          完整更新日志见仓库 [CHANGELOG.md](https://github.com/looomix/suixu/blob/main/CHANGELOG.md)。
+          EOF
+          gh release create v1.1.0 \
+            --target "$GITHUB_SHA" \
+            --title "黄历万年历 v1.1.0 · HuangLiWanNianLi" \
+            --notes-file notes.md \
+            "huangliwannianli-v1.1.0.apk#黄历万年历_HuangLiWanNianLi_v1.1.0.apk"
