@@ -1,12 +1,11 @@
 package com.loomix.suixu.ui
 
 import android.Manifest
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -47,10 +47,14 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +62,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -69,9 +76,13 @@ import com.loomix.suixu.data.EventItem
 import com.loomix.suixu.data.EventStore
 import com.loomix.suixu.data.Prefs
 import com.loomix.suixu.data.ReminderScheduler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.loomix.suixu.ui.theme.Cinnabar
 import com.loomix.suixu.ui.theme.Gold
 import com.loomix.suixu.ui.theme.YiGreen
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.abs
@@ -96,13 +107,15 @@ fun AgendaScreen(
     prefs: Prefs,
     refresh: Int,
     addSignal: Int,
+    today: LocalDate = LocalDate.now(),
+    focusEventId: Long? = null,
+    onFocusEventHandled: () -> Unit = {},
     onOpenDetail: (LocalDate) -> Unit
 ) {
     val ctx = LocalContext.current
-    val today = remember { LocalDate.now() }
     val leap = remember(refresh) { prefs.leapMonthCelebrate }
     var events by remember { mutableStateOf(EventStore.load(ctx)) }
-    var showAdd by remember { mutableStateOf(false) }
+    var showAdd by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -110,12 +123,33 @@ fun AgendaScreen(
         ActivityResultContracts.RequestPermission()
     ) { /* 授权与否都不阻塞保存 */ }
 
-    // 进入日程页时再请求通知权限（比一启动就弹更自然）
+    // 从系统设置返回或回到前台时刷新权限状态，授权后自动重排提醒
+    var permTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permTick += 1
+                runCatching { ReminderScheduler.rescheduleAll(ctx) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    val notifGranted = remember(permTick, refresh) { ReminderScheduler.isNotificationGranted(ctx) }
+    val exactOk = remember(permTick, refresh) { ReminderScheduler.canScheduleExact(context = ctx) }
+    val remindersOn = remember(refresh) { prefs.remindersEnabled }
+    val showPermBanner = remindersOn && (!notifGranted || !exactOk)
+    val bannerCount = if (showPermBanner) 1 else 0
+
+    val listState = rememberLazyListState()
+    var highlightId by remember { mutableStateOf<Long?>(null) }
+
+    // 从自动备份恢复时给出明确提示
     LaunchedEffect(Unit) {
-        if (prefs.remindersEnabled && Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            runCatching { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        if (EventStore.lastLoadUsedBackup) {
+            scope.launch { snackbarHost.showSnackbar("检测到日程文件异常，已从自动备份恢复日程") }
         }
     }
 
@@ -137,8 +171,26 @@ fun AgendaScreen(
         )
     }
 
+    // 点通知直达对应日程：滚动定位并短暂高亮
+    LaunchedEffect(focusEventId, sorted.size, bannerCount) {
+        val fid = focusEventId ?: return@LaunchedEffect
+        val idxInSorted = sorted.indexOfFirst { it.id == fid }
+        if (idxInSorted >= 0) {
+            highlightId = fid
+            listState.animateScrollToItem(1 + bannerCount + idxInSorted)
+        }
+        onFocusEventHandled()
+    }
+
+    LaunchedEffect(highlightId) {
+        val h = highlightId ?: return@LaunchedEffect
+        delay(2600)
+        if (highlightId == h) highlightId = null
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
@@ -168,6 +220,42 @@ fun AgendaScreen(
                 Spacer(Modifier.height(4.dp))
             }
 
+            if (showPermBanner) {
+                item(key = "remind_perm_banner") {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                if (!notifGranted) "通知权限未开启，日程到点无法弹出提醒" else "未开启「精准闹钟」权限，提醒可能延迟",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!notifGranted) {
+                                    FilledTonalButton(onClick = {
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            runCatching { permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                                        } else {
+                                            ReminderScheduler.openNotificationSettings(ctx)
+                                        }
+                                    }) { Text("开启通知权限", fontSize = 12.sp) }
+                                }
+                                if (!exactOk) {
+                                    FilledTonalButton(onClick = { ReminderScheduler.openExactAlarmSettings(ctx) }) {
+                                        Text("开启精准闹钟", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (sorted.isEmpty()) {
                 item {
                     EmptyState(
@@ -187,6 +275,7 @@ fun AgendaScreen(
             items(sorted, key = { it.id }) { item ->
                 EventCard(
                     item = item,
+                    highlighted = highlightId == item.id,
                     today = today,
                     leap = leap,
                     onClick = {
@@ -205,6 +294,7 @@ fun AgendaScreen(
                     onDelete = {
                         EventStore.delete(ctx, item.id)
                         ReminderScheduler.cancel(ctx, item.id)
+                        ReminderScheduler.clearNotifications(ctx, item.id)
                         ReminderScheduler.rescheduleAll(ctx)
                         reload()
                         scope.launch {
@@ -258,6 +348,7 @@ private fun absLunar(p: Pair<Int, Int>): Pair<Int, Int> = abs(p.first) to p.seco
 private fun EventCard(
     item: EventItem,
     today: LocalDate,
+    highlighted: Boolean = false,
     leap: Boolean,
     onClick: () -> Unit,
     onToggleDone: () -> Unit,
@@ -300,6 +391,7 @@ private fun EventCard(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = if (highlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Row(
@@ -317,9 +409,9 @@ private fun EventCard(
             Box(
                 modifier = Modifier
                     .padding(start = 10.dp)
-                    .width(32.dp)
+                    .width(48.dp)
                     .height(48.dp)
-                    .clickable { onToggleDone() },
+                    .toggleable(value = item.done, role = Role.Checkbox, onValueChange = { onToggleDone() }),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -406,16 +498,19 @@ fun AddEventDialog(
     initialType: String = EventStore.TYPE_SCHEDULE
 ) {
     val ctx = LocalContext.current
-    var title by remember { mutableStateOf(initialTitle) }
-    var type by remember { mutableStateOf(initialType) }
-    var date by remember { mutableStateOf(initialDate) }
-    var lunarBirthday by remember { mutableStateOf(false) }
-    var timeHm by remember { mutableStateOf("") }
-    var rule by remember { mutableStateOf(if (initialType == EventStore.TYPE_BIRTHDAY || initialType == EventStore.TYPE_ANNIVERSARY) Recurrence.YEARLY else Recurrence.NONE) }
-    var remindSet by remember { mutableStateOf(setOf(10)) }
-    var colorTag by remember { mutableStateOf(0) }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+    val darkPicker = isAppDarkTheme()
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var type by rememberSaveable { mutableStateOf(initialType) }
+    var dateStr by rememberSaveable { mutableStateOf(initialDate.toString()) }
+    val date = runCatching { LocalDate.parse(dateStr) }.getOrDefault(LocalDate.now())
+    var lunarBirthday by rememberSaveable { mutableStateOf(false) }
+    var timeHm by rememberSaveable { mutableStateOf("") }
+    var rule by rememberSaveable { mutableStateOf(if (initialType == EventStore.TYPE_BIRTHDAY || initialType == EventStore.TYPE_ANNIVERSARY) Recurrence.YEARLY else Recurrence.NONE) }
+    var remindCsv by rememberSaveable { mutableStateOf("10") }
+    val remindSet = remindCsv.split(",").mapNotNull { it.toIntOrNull() }.toSet().ifEmpty { setOf(10) }
+    var colorTag by rememberSaveable { mutableIntStateOf(0) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
 
     val isBirthday = type == EventStore.TYPE_BIRTHDAY
     val isRecurring = isBirthday || type == EventStore.TYPE_ANNIVERSARY
@@ -477,11 +572,7 @@ fun AddEventDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
-                            DatePickerDialog(
-                                ctx,
-                                { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
-                                date.year, date.monthValue - 1, date.dayOfMonth
-                            ).show()
+                            showAppDatePicker(ctx, date, darkPicker) { d -> dateStr = d.toString() }
                         }
                         .padding(vertical = 8.dp, horizontal = 4.dp)
                 ) {
@@ -510,9 +601,9 @@ fun AddEventDialog(
                 Text("提醒时间（不设置则只记录不提醒）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
-                        TimePickerDialog(ctx, { _, h, m ->
-                            timeHm = "%02d:%02d".format(h, m)
-                        }, 9, 0, true).show()
+                        showAppTimePicker(ctx, 9, 0, darkPicker) { h, m ->
+                        timeHm = "%02d:%02d".format(h, m)
+                    }
                     }) { Text(if (timeHm.isBlank()) "设置时间" else "时间 $timeHm") }
                     if (timeHm.isNotBlank()) {
                         TextButton(onClick = { timeHm = "" }) { Text("清除", fontSize = 12.sp) }
@@ -525,11 +616,12 @@ fun AddEventDialog(
                             FilterChip(
                                 selected = min in remindSet,
                                 onClick = {
-                                    remindSet = if (min in remindSet) {
+                                    val next = if (min in remindSet) {
                                         if (remindSet.size == 1) remindSet else remindSet - min
                                     } else {
                                         if (remindSet.size >= 4) remindSet else remindSet + min
                                     }
+                                    remindCsv = next.sorted().joinToString(",")
                                 },
                                 label = { Text(remindLabel(min), fontSize = 12.sp) }
                             )

@@ -1,6 +1,5 @@
 package com.loomix.suixu.ui
 
-import android.app.DatePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,11 +31,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -65,18 +70,21 @@ private data class DayScore(val date: LocalDate, val result: ZhiJiResult?)
 fun ZhiJiScreen(
     prefs: Prefs,
     refresh: Int,
+    today: LocalDate = LocalDate.now(),
     onOpenDetail: (LocalDate) -> Unit
 ) {
     val ctx = LocalContext.current
-    val today = remember { LocalDate.now() }
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val myZodiac = remember(refresh) { prefs.myZodiac }
+    val isAppDarkThemeState = isAppDarkTheme()
 
-    var selectedKeys by remember { mutableStateOf(setOf<String>()) }
-    var rangeDays by remember { mutableIntStateOf(30) }
-    var startDate by remember { mutableStateOf(today) }
-    var zodiac by remember(refresh) { mutableStateOf(prefs.avoidZodiac.ifEmpty { prefs.myZodiac }) }
-    var heatMode by remember { mutableStateOf(false) }
+    var selectedCsv by rememberSaveable { mutableStateOf("") }
+    val selectedKeys = selectedCsv.split(',').filter { it.isNotEmpty() }.toSet()
+    var rangeDays by rememberSaveable { mutableIntStateOf(30) }
+    var startDateEpoch by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    val startDate = LocalDate.ofEpochDay(startDateEpoch)
+    var zodiac by rememberSaveable { mutableStateOf(prefs.avoidZodiac.ifEmpty { prefs.myZodiac }) }
+    var heatMode by rememberSaveable { mutableStateOf(false) }
 
     var results by remember { mutableStateOf<List<ZhiJiResult>>(emptyList()) }
     var dayScores by remember { mutableStateOf<List<DayScore>>(emptyList()) }
@@ -149,7 +157,8 @@ fun ZhiJiScreen(
                                 FilterChip(
                                     selected = item.key in selectedKeys,
                                     onClick = {
-                                        selectedKeys = if (item.key in selectedKeys) selectedKeys - item.key else selectedKeys + item.key
+                                        val next = if (item.key in selectedKeys) selectedKeys - item.key else selectedKeys + item.key
+                                        selectedCsv = next.sorted().joinToString(",")
                                     },
                                     label = { Text(item.label, fontSize = 13.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -177,13 +186,7 @@ fun ZhiJiScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    DatePickerDialog(
-                                        ctx,
-                                        { _, y, m, day -> startDate = LocalDate.of(y, m + 1, day) },
-                                        startDate.year,
-                                        startDate.monthValue - 1,
-                                        startDate.dayOfMonth
-                                    ).show()
+                                    showAppDatePicker(ctx, startDate, isAppDarkThemeState) { d -> startDateEpoch = d.toEpochDay() }
                                 }
                                 .padding(vertical = 4.dp)
                         ) {
@@ -345,11 +348,15 @@ private fun HeatMapCard(scores: List<DayScore>, modifier: Modifier = Modifier, o
                     }
                     Column(
                         modifier = Modifier
-                            .width(44.dp)
+                            .width(48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(bg)
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = "${ds.date.year}年${ds.date.monthValue}月${ds.date.dayOfMonth}日，" + if (r == null) "不推荐，相冲或命中忌" else "择吉评分 ${r.score}"
+                            }
                             .clickable { onPick(ds.date) }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("${ds.date.monthValue}/${ds.date.dayOfMonth}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)

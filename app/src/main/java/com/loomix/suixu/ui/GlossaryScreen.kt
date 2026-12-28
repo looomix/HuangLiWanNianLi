@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,15 +47,14 @@ fun GlossaryScreen(
     onBack: () -> Unit,
     onOpenDetail: (java.time.LocalDate) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var onlyFav by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var onlyFav by rememberSaveable { mutableStateOf(false) }
     var favs by remember(refresh) { mutableStateOf(prefs.glossaryFavs) }
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val list = remember(query, onlyFav, favs) {
-        val base = if (query.isBlank()) Glossary.entries() else Glossary.search(query)
-        val filtered = if (onlyFav) base.filter { it.first in favs } else base
-        if (onlyFav) filtered else filtered
+        val base = if (query.isBlank()) Glossary.entries().sortedByDescending { it.first in favs } else Glossary.search(query)
+        if (onlyFav) base.filter { it.first in favs } else base
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -70,6 +71,13 @@ fun GlossaryScreen(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text("搜索词条，如：嫁娶、金匮、冲煞") },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                    }
+                }
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
         )

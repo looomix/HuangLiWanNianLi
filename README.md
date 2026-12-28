@@ -8,7 +8,7 @@
 >
 > **无广告 · 无内购 · 无账号 · 不申请网络权限 · 不收集任何数据**
 
-[![Android CI](https://github.com/looomix/suixu/actions/workflows/android.yml/badge.svg)](https://github.com/looomix/suixu/actions/workflows/android.yml)
+[![Android CI](https://github.com/looomix/HuangLiWanNianLi/actions/workflows/android.yml/badge.svg)](https://github.com/looomix/HuangLiWanNianLi/actions/workflows/android.yml)
 ![License](https://img.shields.io/badge/License-Apache--2.0-cinnabar)
 ![MinSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0%2B)-5b4636)
 ![Platform](https://img.shields.io/badge/Android-Jetpack%20Compose-2e7d57)
@@ -101,7 +101,7 @@
 
 ## 📦 下载与安装
 
-- **Actions 构建产物**：在 [Actions](https://github.com/looomix/suixu/actions) 中选择最新一次 `Android CI` 运行，下载 `huangliwannianli-debug-apk` 构件即可安装（debug 签名）。
+- **Actions 构建产物**：在 [Actions](https://github.com/looomix/HuangLiWanNianLi/actions) 中选择最新一次 `Android CI` 运行，下载 `huangliwannianli-debug-apk` 构件即可安装（debug 签名）。
 - 也可以克隆仓库后用 Android Studio 打开直接运行，或执行：
 
 ```bash
@@ -187,7 +187,7 @@ app/src/main/java/com/loomix/suixu/
 ## 📮 联系方式
 
 - 邮箱：[wu011111@gmail.com](mailto:wu011111@gmail.com)
-- 问题反馈：[GitHub Issues](https://github.com/looomix/suixu/issues)
+- 问题反馈：[GitHub Issues](https://github.com/looomix/HuangLiWanNianLi/issues)
 
 ---
 

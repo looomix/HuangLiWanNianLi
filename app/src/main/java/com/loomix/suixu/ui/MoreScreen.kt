@@ -1,7 +1,7 @@
 package com.loomix.suixu.ui
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +63,15 @@ import com.loomix.suixu.core.Glossary
 import com.loomix.suixu.core.HolidayRepo
 import com.loomix.suixu.core.ZhiJi
 import com.loomix.suixu.data.BackupManager
+import com.loomix.suixu.data.EventStore
 import com.loomix.suixu.data.Prefs
 import com.loomix.suixu.data.ReminderScheduler
 import com.loomix.suixu.ui.theme.Cinnabar
 import com.loomix.suixu.ui.theme.PALETTES
+import java.text.SimpleDateFormat
 import java.time.LocalDate
+import java.util.Date
+import java.util.Locale
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -75,6 +80,7 @@ import kotlin.math.abs
 fun MoreScreen(
     prefs: Prefs,
     refresh: Int,
+    today: LocalDate = LocalDate.now(),
     onChanged: () -> Unit,
     onOpenDetail: (LocalDate) -> Unit,
     onOpenGlossary: () -> Unit
@@ -92,7 +98,7 @@ fun MoreScreen(
 
         GlossaryEntryCard(onOpenGlossary)
         Spacer(Modifier.height(10.dp))
-        DateToolsCard()
+        DateToolsCard(today = today)
         Spacer(Modifier.height(10.dp))
         BaZiCard()
         Spacer(Modifier.height(10.dp))
@@ -140,24 +146,20 @@ private fun GlossaryEntryCard(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun DateToolsCard() {
+private fun DateToolsCard(today: LocalDate) {
     val ctx = LocalContext.current
-    val today = remember { LocalDate.now() }
+    val darkPicker = isAppDarkTheme()
 
-    var start by remember { mutableStateOf(today) }
-    var end by remember { mutableStateOf(today.plusDays(30)) }
-    var base by remember { mutableStateOf(today) }
-    var nText by remember { mutableStateOf("100") }
-    var lYear by remember { mutableStateOf(today.year.toString()) }
-    var lMonth by remember { mutableStateOf("1") }
-    var lDay by remember { mutableStateOf("1") }
+    var start by rememberSaveable { mutableStateOf(today) }
+    var end by rememberSaveable { mutableStateOf(today.plusDays(30)) }
+    var base by rememberSaveable { mutableStateOf(today) }
+    var nText by rememberSaveable { mutableStateOf("100") }
+    var lYear by rememberSaveable { mutableStateOf(today.year.toString()) }
+    var lMonth by rememberSaveable { mutableStateOf("1") }
+    var lDay by rememberSaveable { mutableStateOf("1") }
 
     fun showPicker(initial: LocalDate, onPick: (LocalDate) -> Unit) {
-        DatePickerDialog(
-            ctx,
-            { _, y, m, d -> onPick(LocalDate.of(y, m + 1, d)) },
-            initial.year, initial.monthValue - 1, initial.dayOfMonth
-        ).show()
+        showAppDatePicker(ctx, initial, darkPicker, onPick)
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -191,16 +193,21 @@ private fun DateToolsCard() {
             }
             Spacer(Modifier.height(4.dp))
             val n = nText.toLongOrNull()
-            if (n != null) {
-                val r = base.plusDays(n)
-                val lite = remember(r) { AlmanacEngine.lite(r) }
-                val week = "星期" + "日一二三四五六"[r.dayOfWeek.value % 7]
-                Text(
-                    "${r.year}年${r.monthValue}月${r.dayOfMonth}日 $week · 农历${lite.lunarMonthText}月${lite.lunarDayText}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Cinnabar
-                )
+            when {
+                nText.isBlank() -> Text("请输入天数（0–36500）", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                n == null || n < 0 || n > 36500L -> Text("天数需在 0–36500 之间", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                else -> {
+                    val r = base.plusDays(n)
+                    val lite = remember(r) { runCatching { AlmanacEngine.lite(r) }.getOrNull() }
+                    val week = "星期" + "日一二三四五六"[r.dayOfWeek.value % 7]
+                    val lunarPart = lite?.let { " · 农历${it.lunarMonthText}月${it.lunarDayText}" } ?: "（超出农历换算范围，仅显示公历）"
+                    Text(
+                        "${r.year}年${r.monthValue}月${r.dayOfMonth}日 $week$lunarPart",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Cinnabar
+                    )
+                }
             }
         }
 
@@ -259,8 +266,9 @@ private fun DateToolsCard() {
 @Composable
 private fun BaZiCard() {
     val ctx = LocalContext.current
-    var date by remember { mutableStateOf(LocalDate.now()) }
-    var time by remember { mutableStateOf(LocalTime.of(12, 0)) }
+    val darkPicker = isAppDarkTheme()
+    var date by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var time by rememberSaveable { mutableStateOf(LocalTime.of(12, 0)) }
     val result = remember(date, time) {
         runCatching { BaZi.calc(date, time.hour, time.minute) }.getOrNull()
     }
@@ -274,7 +282,7 @@ private fun BaZiCard() {
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
                     .clickable {
-                        DatePickerDialog(ctx, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                        showAppDatePicker(ctx, date, darkPicker) { d -> date = d }
                     }
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
@@ -285,7 +293,7 @@ private fun BaZiCard() {
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
                     .clickable {
-                        TimePickerDialog(ctx, { _, h, m -> time = LocalTime.of(h, m) }, time.hour, time.minute, true).show()
+                        showAppTimePicker(ctx, time.hour, time.minute, darkPicker) { h, m -> time = LocalTime.of(h, m) }
                     }
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
@@ -350,7 +358,7 @@ private fun DatePickChip(date: LocalDate, onClick: () -> Unit) {
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
     )
 }
 
@@ -358,6 +366,14 @@ private fun DatePickChip(date: LocalDate, onClick: () -> Unit) {
 @Composable
 private fun SettingsCard(prefs: Prefs, refresh: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
+    val remindPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { ReminderScheduler.rescheduleAll(ctx) }
+    }
+    fun requestNotifIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && !ReminderScheduler.isNotificationGranted(ctx)) {
+            runCatching { remindPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
     val weekStart = remember(refresh) { prefs.weekStart }
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val themeMode = remember(refresh) { prefs.themeMode }
@@ -442,13 +458,14 @@ private fun SettingsCard(prefs: Prefs, refresh: Int, onChanged: () -> Unit) {
         SettingRow(label = "节气 / 传统节日 / 法定假日提前一天提醒（每天 9:00 检查）") {
             Switch(checked = remindFestival, onCheckedChange = {
                 prefs.remindFestival = it
-                if (it) ReminderScheduler.scheduleFestivalCheck(ctx) else ReminderScheduler.cancelFestivalCheck(ctx)
+                if (it) { requestNotifIfNeeded(); ReminderScheduler.scheduleFestivalCheck(ctx) } else ReminderScheduler.cancelFestivalCheck(ctx)
                 onChanged()
             })
         }
         SettingRow(label = "日程提醒总开关") {
             Switch(checked = remindersEnabled, onCheckedChange = {
                 prefs.remindersEnabled = it
+                if (it) requestNotifIfNeeded()
                 ReminderScheduler.rescheduleAll(ctx)
                 onChanged()
             })
@@ -479,49 +496,128 @@ private fun SettingRow(label: String, controls: @Composable () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackupCard(prefs: Prefs, onChanged: () -> Unit) {
     val ctx = LocalContext.current
+    var pendingImport by remember { mutableStateOf<BackupManager.BackupPayload?>(null) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    var hasSnap by remember { mutableStateOf(BackupManager.hasSnapshot(ctx)) }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(BackupManager.exportJson(ctx).toByteArray(Charsets.UTF_8))
+                val data = BackupManager.exportJson(ctx).toByteArray(Charsets.UTF_8)
+                val out = ctx.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("无法打开目标位置写入")
+                out.use { stream ->
+                    stream.write(data)
+                    stream.flush()
                 }
-            }.onSuccess { Toast.makeText(ctx, "备份已导出", Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(ctx, "导出失败：${it.message}", Toast.LENGTH_SHORT).show() }
+            }.onSuccess { Toast.makeText(ctx, "备份已导出，请妥善保管文件", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(ctx, "导出失败：${it.message ?: "未知原因"}", Toast.LENGTH_SHORT).show() }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
-                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("无法读取文件")
-                BackupManager.importJson(ctx, text)
-            }.onSuccess { count ->
-                ReminderScheduler.rescheduleAll(ctx)
-                onChanged()
-                Toast.makeText(ctx, "已导入 $count 条日程与设置", Toast.LENGTH_SHORT).show()
-            }.onFailure { Toast.makeText(ctx, "导入失败：${it.message}", Toast.LENGTH_SHORT).show() }
+                val input = ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("无法读取所选文件")
+                val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                BackupManager.parseBackup(text)
+            }.onSuccess { payload ->
+                pendingImport = payload
+            }.onFailure {
+                Toast.makeText(ctx, "无法导入：${it.message ?: "备份文件无效"}", Toast.LENGTH_LONG).show()
+            }
         }
     }
+
     Block(title = "本地备份与恢复（不联网）") {
         Text(
-            "把日程、纪念日、倒数日、生日与全部设置导出为一个 JSON 文件，换机或重装后可一键恢复。",
+            "把日程、纪念日、倒数日、生日与全部设置导出为一个 JSON 文件，换机或重装后可恢复。本应用不参与系统云备份。",
             fontSize = 12.sp,
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = {
                 val d = LocalDate.now()
                 exportLauncher.launch("huangli-backup-${d.year}${"%02d".format(d.monthValue)}${"%02d".format(d.dayOfMonth)}.json")
             }) { Text("导出备份") }
             OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("导入备份") }
+            if (hasSnap) {
+                OutlinedButton(onClick = { confirmRestore = true }) { Text("撤销上次导入", fontSize = 12.sp) }
+            }
         }
+    }
+
+    pendingImport?.let { payload ->
+        val curCount = remember(pendingImport) { EventStore.load(ctx).size }
+        val timeText = payload.exportedAt?.let {
+            runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(it)) }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("确认导入备份？", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    buildString {
+                        append("当前共有 $curCount 条日程，备份中有 ${payload.events.size} 条日程。")
+                        if (timeText != null) append("\n备份导出时间：$timeText")
+                        if (payload.hasPrefs) append("\n同时恢复备份内的应用设置。")
+                        append("\n\n导入会覆盖现有日程与设置；系统会先自动保存当前数据的快照，导入后可在「本地备份」点「撤销上次导入」恢复。")
+                    },
+                    lineHeight = 21.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val n = BackupManager.importPayload(ctx, payload)
+                        ReminderScheduler.rescheduleAll(ctx)
+                        n
+                    }.onSuccess { n ->
+                        hasSnap = true
+                        pendingImport = null
+                        onChanged()
+                        Toast.makeText(ctx, "已导入 $n 条日程与设置", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        pendingImport = null
+                        Toast.makeText(ctx, "导入失败，已恢复原数据：${it.message ?: ""}", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("确认导入") }
+            },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("取消") } }
+        )
+    }
+
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("恢复到上次导入前的数据？", fontWeight = FontWeight.Bold) },
+            text = { Text("将把日程与设置恢复为最近一次导入备份前的快照，当前在导入后新增或修改的日程会被覆盖。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val n = BackupManager.restoreSnapshot(ctx)
+                        ReminderScheduler.rescheduleAll(ctx)
+                        n
+                    }.onSuccess { n ->
+                        confirmRestore = false
+                        onChanged()
+                        Toast.makeText(ctx, "已恢复导入前数据（$n 条日程）", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        confirmRestore = false
+                        Toast.makeText(ctx, "恢复失败：${it.message ?: ""}", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("确认恢复") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("取消") } }
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutCard() {
     val uri = LocalUriHandler.current
@@ -542,7 +638,7 @@ private fun AboutCard() {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "一款完全离线的开源万年历：公历/农历/干支/节气/法定节假日、每日黄历、十二时辰吉凶、择吉、日程提醒、农历生日与桌面小组件。不申请网络权限，不收集任何数据，日程与设置仅保存在本机。",
+            "一款完全离线的开源万年历：公历/农历/干支/节气/法定节假日、每日黄历、十二时辰吉凶、择吉、日程提醒、农历生日与桌面小组件。不申请网络权限、不参与云端备份，日程与设置仅保存在本机；换机或重装请使用上方「本地备份与恢复」。",
             fontSize = 12.sp,
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onBackground
@@ -564,7 +660,7 @@ private fun AboutCard() {
             modifier = Modifier.clickable { runCatching { uri.openUri(AppInfo.REPO) } }
         )
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = { dialog = "changelog" }) { Text("更新日志", fontSize = 12.sp) }
             OutlinedButton(onClick = { dialog = "license" }) { Text("开源许可", fontSize = 12.sp) }
             OutlinedButton(onClick = { runCatching { uri.openUri(AppInfo.ISSUES) } }) { Text("问题反馈", fontSize = 12.sp) }

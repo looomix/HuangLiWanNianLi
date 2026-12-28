@@ -1,5 +1,6 @@
 package com.loomix.suixu.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.loomix.suixu.core.AlmanacEngine
@@ -65,7 +69,9 @@ import com.loomix.suixu.ui.theme.Cinnabar
 import com.loomix.suixu.ui.theme.Gold
 import com.loomix.suixu.ui.theme.JiRed
 import com.loomix.suixu.ui.theme.YiGreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -90,6 +96,9 @@ fun AlmanacDetailScreen(
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     var anchors by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var anchorScrolled by remember(date) { mutableStateOf(false) }
+    var lastDate by remember { mutableStateOf(date) }
+    var sharing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val anchorKeys = remember { listOf("yiji", "shensha", "wuhou", "hours", "misc") }
     val activeKey by remember {
@@ -105,9 +114,23 @@ fun AlmanacDetailScreen(
         }
     }
 
-    LaunchedEffect(anchors, initialAnchor) {
-        if (!initialAnchor.isNullOrEmpty()) {
-            anchors[initialAnchor]?.let { scrollState.scrollTo(it) }
+    // 锚点跳转只在进入时执行一次，避免后续布局刷新把用户拉回顶部锚点
+    LaunchedEffect(initialAnchor, initialAnchor?.let { anchors[it] }) {
+        val key = initialAnchor
+        if (!anchorScrolled && !key.isNullOrEmpty()) {
+            val target = anchors[key]
+            if (target != null) {
+                anchorScrolled = true
+                scrollState.scrollTo(target.coerceAtLeast(0))
+            }
+        }
+    }
+
+    // 前一天 / 后一天切换日期后回到顶部
+    LaunchedEffect(date) {
+        if (lastDate != date) {
+            lastDate = date
+            scrollState.scrollTo(0)
         }
     }
 
@@ -129,16 +152,39 @@ fun AlmanacDetailScreen(
                             "${date.year}年${date.monthValue}月${date.dayOfMonth}日",
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             "${a.weekCn} · 农历${a.lunarShort}",
                             fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { runCatching { PosterShare.share(ctx, a) } }) {
-                        Icon(Icons.Filled.Share, contentDescription = "分享今日黄历卡片", tint = MaterialTheme.colorScheme.primary)
+                    IconButton(
+                        enabled = !sharing,
+                        onClick = {
+                            sharing = true
+                            scope.launch {
+                                try {
+                                    val uri = withContext(Dispatchers.IO) { PosterShare.generateShareUri(ctx, a) }
+                                    PosterShare.openShare(ctx, uri, a)
+                                } catch (e: Exception) {
+                                    Toast.makeText(ctx, "生成分享图片失败：${e.message ?: "未知原因"}", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    sharing = false
+                                }
+                            }
+                        }
+                    ) {
+                        if (sharing) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.Share, contentDescription = "分享今日黄历卡片", tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                     IconButton(onClick = { onOpenDate(date.minusDays(1)) }) {
                         Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "前一天")
@@ -229,11 +275,7 @@ fun AlmanacDetailScreen(
     }
 
     dialogTerm?.let { term ->
-        if (term == "黄历") {
-            GlossaryDialog(term = "黄历", onDismiss = { dialogTerm = null })
-        } else {
-            GlossaryDialog(term = term, onDismiss = { dialogTerm = null })
-        }
+        GlossaryDialog(term = term, onDismiss = { dialogTerm = null })
     }
 }
 

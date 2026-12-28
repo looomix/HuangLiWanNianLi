@@ -1,9 +1,11 @@
 package com.loomix.suixu.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
@@ -86,11 +89,11 @@ fun CalendarScreen(
     prefs: Prefs,
     refresh: Int,
     initialPage: Int,
+    today: LocalDate = LocalDate.now(),
     onPageChanged: (Int) -> Unit,
     onOpenDetail: (LocalDate) -> Unit,
     onOpenSearch: () -> Unit
 ) {
-    val today = remember { LocalDate.now() }
     val weekStart = remember(refresh) { prefs.weekStart }
     val byLiChun = remember(refresh) { prefs.byLiChun }
     val showHoliday = remember(refresh) { prefs.showHoliday }
@@ -100,6 +103,7 @@ fun CalendarScreen(
     val pagerState = rememberPagerState(initialPage = startPage, pageCount = { TOTAL_MONTHS })
     val scope = rememberCoroutineScope()
     var yearView by rememberSaveable { mutableStateOf(false) }
+    var yearViewYear by rememberSaveable { mutableIntStateOf(today.year) }
 
     LaunchedEffect(pagerState.currentPage) { onPageChanged(pagerState.currentPage) }
 
@@ -119,8 +123,10 @@ fun CalendarScreen(
     }
 
     if (yearView) {
+        BackHandler { yearView = false }
         YearView(
-            year = year,
+            year = yearViewYear,
+            onYearChange = { yearViewYear = it.coerceIn(START_YEAR, END_YEAR) },
             today = today,
             weekStart = weekStart,
             showHoliday = showHoliday,
@@ -177,7 +183,7 @@ fun CalendarScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 countdowns.forEach { c ->
                     Box(
                         modifier = Modifier
@@ -203,7 +209,7 @@ fun CalendarScreen(
             }
             FilterChip(
                 selected = false,
-                onClick = { yearView = true },
+                onClick = { yearViewYear = year; yearView = true },
                 label = { Text("年视图", fontSize = 11.sp) },
                 modifier = Modifier.height(28.dp)
             )
@@ -250,6 +256,7 @@ fun CalendarScreen(
                 weekStart = weekStart,
                 showHoliday = showHoliday,
                 cellMode = cellMode,
+                seniorMode = remember(refresh) { prefs.seniorMode },
                 onClick = onOpenDetail
             )
         }
@@ -267,6 +274,7 @@ fun CalendarScreen(
 @Composable
 private fun YearView(
     year: Int,
+    onYearChange: (Int) -> Unit,
     today: LocalDate,
     weekStart: Int,
     showHoliday: Boolean,
@@ -275,21 +283,38 @@ private fun YearView(
     onClose: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "${year}年 · 年视图",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text("点月份进入月历，点日期看当天黄历", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "${year}年 · 年视图",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text("点月份进入月历，点日期看当天黄历", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = { onYearChange(year - 1) }, enabled = year > START_YEAR) {
+                    Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "上一年")
+                }
+                IconButton(onClick = { onYearChange(year + 1) }, enabled = year < END_YEAR) {
+                    Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "下一年")
+                }
+                FilledTonalButton(onClick = onClose) { Text("月历") }
             }
-            FilledTonalButton(onClick = onClose) { Text("返回月历") }
+            if (year != today.year) {
+                Text(
+                    "回到今年（${today.year}年）",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onYearChange(today.year) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .semantics { contentDescription = "回到 ${today.year} 年" }
+                )
+            }
         }
         LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             items(4) { rowIdx ->
@@ -336,7 +361,7 @@ private fun MiniMonthCard(
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = modifier.clickable { onPickMonth(month) }
+        modifier = modifier.clickable { onPickMonth(month) }.semantics { contentDescription = "${year}年${month}月，进入月历" }
     ) {
         Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
             Text(
@@ -358,16 +383,17 @@ private fun MiniMonthCard(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(19.dp)
+                                .height(25.dp)
                                 .padding(0.5.dp)
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(if (isToday) Cinnabar else Color.Transparent)
-                                .clickable(enabled = inMonth) { onPickDate(date) },
+                                .clickable(enabled = inMonth) { onPickDate(date) }
+                                .semantics { contentDescription = "${date.year}年${date.monthValue}月${date.dayOfMonth}日，查看黄历" },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 date.dayOfMonth.toString(),
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 lineHeight = 10.sp,
                                 fontWeight = if (isToday || isFest) FontWeight.Bold else FontWeight.Normal,
                                 color = when {
@@ -394,6 +420,7 @@ private fun MonthGrid(
     weekStart: Int,
     showHoliday: Boolean,
     cellMode: String,
+    seniorMode: Boolean = false,
     onClick: (LocalDate) -> Unit
 ) {
     val first = remember(year, month) { LocalDate.of(year, month, 1) }
@@ -412,6 +439,7 @@ private fun MonthGrid(
                         inMonth = date.monthValue == month,
                         showHoliday = showHoliday,
                         cellMode = cellMode,
+                        seniorMode = seniorMode,
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(2.dp),
                         onClick = onClick
                     )
@@ -428,6 +456,7 @@ private fun DayCell(
     inMonth: Boolean,
     showHoliday: Boolean,
     cellMode: String,
+    seniorMode: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: (LocalDate) -> Unit
 ) {
@@ -484,7 +513,8 @@ private fun DayCell(
             .background(bg)
             .clickable { onClick(date) }
             .semantics {
-                contentDescription = "${date.monthValue}月${date.dayOfMonth}日 星期${"一二三四五六日"[date.dayOfWeek.value - 1]} 农历${lite.lunarMonthText}月${lite.lunarDayText}"
+                val extra = subText.takeIf { it.isNotEmpty() }?.let { " $it" } ?: ""
+                contentDescription = "${date.year}年${date.monthValue}月${date.dayOfMonth}日 星期${"一二三四五六日"[date.dayOfWeek.value - 1]} 农历${lite.lunarMonthText}月${lite.lunarDayText}$extra"
             }
     ) {
         Column(
@@ -512,7 +542,7 @@ private fun DayCell(
                 )
             }
         }
-        if (isToday) {
+        if (isToday && !seniorMode) {
             Text(
                 "今",
                 fontSize = 8.sp,
