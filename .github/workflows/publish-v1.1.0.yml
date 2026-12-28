@@ -14,6 +14,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Download signed APK
         run: |
           set -euo pipefail
@@ -27,6 +28,7 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           cat > notes.md <<'EOF'
@@ -49,10 +51,14 @@ jobs:
           - SHA-256：`322c11a0c2b7b41cd345f925b7564dd2a230ef17625061e7609428367f199a33`
           - 证书 SHA-256：`acb49fef5a23324e0f19f5544b640e37294907d4afbf226ef24c7339ee54e1ed`
 
-          完整更新日志见仓库 [CHANGELOG.md](https://github.com/looomix/suixu/blob/main/CHANGELOG.md)。
+          完整更新日志见仓库 [CHANGELOG.md](https://github.com/looomix/HuangLiWanNianLi/blob/main/CHANGELOG.md)。
           EOF
-          gh release create v1.1.0 \
-            --target "$GITHUB_SHA" \
-            --title "黄历万年历 v1.1.0 · HuangLiWanNianLi" \
-            --notes-file notes.md \
-            "huangliwannianli-v1.1.0.apk#黄历万年历_HuangLiWanNianLi_v1.1.0.apk"
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            gh release upload v1.1.0 "huangliwannianli-v1.1.0.apk#黄历万年历_HuangLiWanNianLi_v1.1.0.apk" --clobber
+          else
+            gh release create v1.1.0 \
+              --target "$GITHUB_SHA" \
+              --title "黄历万年历 v1.1.0 · HuangLiWanNianLi" \
+              --notes-file notes.md \
+              "huangliwannianli-v1.1.0.apk#黄历万年历_HuangLiWanNianLi_v1.1.0.apk"
+          fi
