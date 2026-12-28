@@ -8,6 +8,8 @@ import com.nlf.calendar.LunarYear
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.time.MonthDay
 import java.time.temporal.ChronoUnit
@@ -15,6 +17,7 @@ import java.time.temporal.ChronoUnit
 /**
  * 日程 / 纪念日 / 倒数日 / 生日。
  * 用应用私有目录下的 events.json 存储（org.json 手写序列化，零额外依赖、完全离线）。
+ * 写入采用临时文件 + 原子替换 + .bak 滚动备份，避免写入中途被终止导致数据清空。
  */
 data class EventItem(
     val id: Long,
@@ -66,6 +69,15 @@ object EventStore {
 
     const val TAG_COUNT = 5
 
+    private val VALID_TYPES = setOf(TYPE_SCHEDULE, TYPE_ANNIVERSARY, TYPE_COUNTDOWN, TYPE_BIRTHDAY)
+    private val VALID_RULES = setOf("", Recurrence.NONE, Recurrence.YEARLY, Recurrence.MONTHLY, Recurrence.WEEKLY)
+    private val TIME_HM = Regex("""^([01]?\d|2[0-3]):[0-5]\d$""")
+
+    /** 上一次 load 是否从 .bak 备份文件恢复（供界面提示用户） */
+    @Volatile
+    var lastLoadUsedBackup: Boolean = false
+        private set
+
     fun typeLabel(type: String): String = when (type) {
         TYPE_SCHEDULE -> "日程"
         TYPE_ANNIVERSARY -> "纪念日"
@@ -82,42 +94,79 @@ object EventStore {
     }
 
     private fun file(ctx: Context): File = File(ctx.applicationContext.filesDir, "events.json")
+    private fun tmpFile(ctx: Context): File = File(ctx.applicationContext.filesDir, "events.json.tmp")
+    private fun bakFile(ctx: Context): File = File(ctx.applicationContext.filesDir, "events.json.bak")
 
     @Synchronized
     fun load(ctx: Context): MutableList<EventItem> {
-        val f = file(ctx)
-        if (!f.exists()) return ArrayList()
-        return fromJson(f.readText(Charsets.UTF_8))
+        lastLoadUsedBackup = false
+        val main = readArrayFile(file(ctx))
+        if (main != null) return main
+        val bak = readArrayFile(bakFile(ctx))
+        if (bak != null) {
+            lastLoadUsedBackup = true
+            return bak
+        }
+        return ArrayList()
+    }
+
+    /** 返回 null 表示文件不存在、损坏或不是合法 JSON 数组；空列表是合法的「没有日程」 */
+    private fun readArrayFile(f: File): MutableList<EventItem>? {
+        if (!f.exists() || !f.canRead() || f.length() == 0L) return null
+        return runCatching {
+            val text = f.readText(Charsets.UTF_8)
+            val arr = JSONArray(text)
+            parseArray(arr)
+        }.getOrNull()
     }
 
     fun fromJson(text: String): MutableList<EventItem> {
-        val out = ArrayList<EventItem>()
-        try {
-            val arr = JSONArray(text)
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                out += EventItem(
-                    id = o.optLong("id"),
-                    title = o.optString("title"),
-                    type = o.optString("type", TYPE_SCHEDULE),
-                    date = o.optString("date"),
+        if (text.isBlank()) return ArrayList()
+        val arr = runCatching { JSONArray(text) }.getOrNull() ?: return ArrayList()
+        return parseArray(arr)
+    }
+
+    /** 逐条容错解析：单条损坏只跳过该条，不影响其余日程；按 id 去重 */
+    private fun parseArray(arr: JSONArray): MutableList<EventItem> {
+        val map = LinkedHashMap<Long, EventItem>()
+        val now = System.currentTimeMillis()
+        for (i in 0 until arr.length()) {
+            runCatching {
+                val o = arr.optJSONObject(i) ?: return@runCatching
+                val title = o.optString("title", "").trim()
+                if (title.isEmpty()) return@runCatching
+                var id = o.optLong("id", 0L)
+                if (id <= 0L) id = now + i
+                val rawType = o.optString("type", TYPE_SCHEDULE)
+                val type = if (rawType in VALID_TYPES) rawType else TYPE_SCHEDULE
+                val rawRule = o.optString("repeatRule", "")
+                val repeatRule = if (rawRule in VALID_RULES) rawRule else ""
+                val rawTime = o.optString("timeHm", "").trim()
+                val timeHm = if (TIME_HM.matches(rawTime)) rawTime else ""
+                val rawDate = o.optString("date", "")
+                val date = runCatching { LocalDate.parse(rawDate).toString() }.getOrDefault(LocalDate.now().toString())
+                val item = EventItem(
+                    id = id,
+                    title = title,
+                    type = type,
+                    date = date,
                     lunar = o.optBoolean("lunar", false),
-                    lunarMonth = o.optInt("lunarMonth", 0),
-                    lunarDay = o.optInt("lunarDay", 0),
+                    lunarMonth = o.optInt("lunarMonth", 0).coerceIn(0, 12),
+                    lunarDay = o.optInt("lunarDay", 0).coerceIn(0, 30),
                     repeatYearly = o.optBoolean("repeatYearly", true),
-                    timeHm = o.optString("timeHm", ""),
-                    remindMinutes = o.optInt("remindMinutes", 10),
+                    timeHm = timeHm,
+                    remindMinutes = o.optInt("remindMinutes", 10).coerceIn(0, 10080),
                     note = o.optString("note", ""),
-                    repeatRule = o.optString("repeatRule", ""),
+                    repeatRule = repeatRule,
                     remindList = o.optString("remindList", ""),
                     done = o.optBoolean("done", false),
                     pinned = o.optBoolean("pinned", false),
-                    colorTag = o.optInt("colorTag", 0)
+                    colorTag = o.optInt("colorTag", 0).coerceIn(0, TAG_COUNT - 1)
                 )
+                if (!map.containsKey(id)) map[id] = item
             }
-        } catch (_: Exception) {
         }
-        return out
+        return ArrayList(map.values)
     }
 
     fun toJson(list: List<EventItem>): String {
@@ -148,9 +197,22 @@ object EventStore {
 
     @Synchronized
     fun save(ctx: Context, list: List<EventItem>) {
-        file(ctx).writeText(toJson(list), Charsets.UTF_8)
+        val target = file(ctx)
+        val tmp = tmpFile(ctx)
+        val content = toJson(list)
+        tmp.writeText(content, Charsets.UTF_8)
+        // 写新文件前把当前主文件备份为 .bak（仅当主文件有效时覆盖备份）
+        if (target.exists() && readArrayFile(target) != null) {
+            runCatching { target.copyTo(bakFile(ctx), overwrite = true) }
+        }
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
+    @Synchronized
     fun upsert(ctx: Context, item: EventItem) {
         val list = load(ctx)
         val idx = list.indexOfFirst { it.id == item.id }
@@ -158,6 +220,7 @@ object EventStore {
         save(ctx, list)
     }
 
+    @Synchronized
     fun delete(ctx: Context, id: Long) {
         val list = load(ctx)
         list.removeAll { it.id == id }
@@ -179,11 +242,10 @@ object EventStore {
     ): LocalDate? {
         val base = item.parsedDate()
         if (item.type == TYPE_BIRTHDAY) {
-            val rule = item.effectiveRule()
             if (item.lunar && item.lunarMonth in 1..12 && item.lunarDay in 1..30) {
                 return nextLunarBirthday(item.lunarMonth, item.lunarDay, today, leapMonthCelebrate)
             }
-            return Recurrence.nextOccurrence(base, today, rule)
+            return Recurrence.nextOccurrence(base, today, item.effectiveRule())
         }
         if (item.type == TYPE_ANNIVERSARY) {
             return Recurrence.nextOccurrence(base, today, item.effectiveRule())
@@ -207,10 +269,6 @@ object EventStore {
         return years.coerceAtLeast(0)
     }
 
-    /**
-     * 下一次农历生日对应的公历日期。
-     * [leapMonthCelebrate] 为 true 时，若当年恰有与生日同月的闰月，则按闰月计算。
-     */
     private fun nextLunarBirthday(lunarMonth: Int, lunarDay: Int, today: LocalDate, leapMonthCelebrate: Boolean): LocalDate {
         var year = today.year
         repeat(3) {

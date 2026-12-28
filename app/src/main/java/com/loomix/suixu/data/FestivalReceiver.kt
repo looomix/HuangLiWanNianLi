@@ -1,15 +1,11 @@
 package com.loomix.suixu.data
 
-import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.loomix.suixu.MainActivity
 import com.loomix.suixu.R
 import com.loomix.suixu.core.AlmanacEngine
@@ -32,9 +28,7 @@ class FestivalReceiver : BroadcastReceiver() {
         lite.festival?.takeIf { it.isNotEmpty() }?.let { names += it }
         HolidayRepo.get(tomorrow)?.let { if (it.isOffDay && it.name.isNotEmpty()) names += it.name }
 
-        if (names.isNotEmpty() && (Build.VERSION.SDK_INT < 33 ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
-        ) {
+        if (names.isNotEmpty() && ReminderScheduler.isNotificationGranted(context)) {
             ReminderScheduler.ensureChannel(context)
             val title0 = names.first()
             val contentIntent = PendingIntent.getActivity(

@@ -108,20 +108,22 @@ class Prefs(context: Context) {
     )
 
     fun importMap(m: Map<String, Any?>) {
-        (m["weekStart"] as? Number)?.let { weekStart = it.toInt() }
-        (m["byLiChun"] as? Boolean)?.let { byLiChun = it }
-        (m["themeMode"] as? String)?.let { themeMode = it }
-        (m["palette"] as? String)?.let { palette = it }
-        (m["seniorMode"] as? Boolean)?.let { seniorMode = it }
-        (m["cellMode"] as? String)?.let { cellMode = it }
-        (m["remindersEnabled"] as? Boolean)?.let { remindersEnabled = it }
-        (m["avoidZodiac"] as? String)?.let { avoidZodiac = it }
-        (m["myZodiac"] as? String)?.let { myZodiac = it }
-        (m["familyZodiacs"] as? String)?.let { familyZodiacs = it }
-        (m["showHoliday"] as? Boolean)?.let { showHoliday = it }
-        (m["remindFestival"] as? Boolean)?.let { remindFestival = it }
-        (m["leapMonthCelebrate"] as? Boolean)?.let { leapMonthCelebrate = it }
-        (m["glossaryFavs"] as? List<*>)?.let { list -> glossaryFavs = list.filterIsInstance<String>().toSet() }
+        val e = sp.edit()
+        (m["weekStart"] as? Number)?.toInt()?.let { if (it == 1 || it == 7) e.putInt(KEY_WEEK_START, it) }
+        (m["byLiChun"] as? Boolean)?.let { e.putBoolean(KEY_LI_CHUN, it) }
+        (m["themeMode"] as? String)?.let { if (it in setOf("system", "light", "dark")) e.putString(KEY_THEME, it) }
+        (m["palette"] as? String)?.let { if (it in setOf("paper", "celadon", "ink", "red")) e.putString(KEY_PALETTE, it) }
+        (m["seniorMode"] as? Boolean)?.let { e.putBoolean(KEY_SENIOR, it) }
+        (m["cellMode"] as? String)?.let { if (it in setOf("festival", "lunar", "minimal")) e.putString(KEY_CELL_MODE, it) }
+        (m["remindersEnabled"] as? Boolean)?.let { e.putBoolean(KEY_REMIND, it) }
+        (m["avoidZodiac"] as? String)?.let { e.putString(KEY_ZODIAC, it.take(4)) }
+        (m["myZodiac"] as? String)?.let { e.putString(KEY_MY_ZODIAC, it.take(4)) }
+        (m["familyZodiacs"] as? String)?.let { e.putString(KEY_FAMILY_ZODIACS, it.take(40)) }
+        (m["showHoliday"] as? Boolean)?.let { e.putBoolean(KEY_HOLIDAY, it) }
+        (m["remindFestival"] as? Boolean)?.let { e.putBoolean(KEY_REMIND_FESTIVAL, it) }
+        (m["leapMonthCelebrate"] as? Boolean)?.let { e.putBoolean(KEY_LEAP_CELEBRATE, it) }
+        (m["glossaryFavs"] as? List<*>)?.let { list -> e.putStringSet(KEY_GLOSSARY_FAVS, list.filterIsInstance<String>().take(300).toSet()) }
+        e.apply()
     }
 
     companion object {

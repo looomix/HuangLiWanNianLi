@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.loomix.suixu.widget.TodayWidgetProvider
 
-/** 开机、系统日期/时区变更后：重建提醒与小组件 */
+/** 开机、系统日期/时间/时区变更、应用覆盖升级后：重建提醒与小组件 */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -13,9 +13,10 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_TIME_CHANGED -> {
-                ReminderScheduler.rescheduleAll(context)
-                TodayWidgetProvider.updateAll(context)
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                runCatching { ReminderScheduler.rescheduleAll(context) }
+                runCatching { TodayWidgetProvider.updateAll(context) }
             }
         }
     }
