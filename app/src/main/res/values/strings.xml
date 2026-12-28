@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">岁序</string>
+    <string name="app_name">黄历万年历</string>
     <string name="widget_today_label">今日黄历</string>
     <string name="widget_today_desc">显示今天的农历、宜忌与节气</string>
+    <string name="widget_big_label">今日黄历 · 大号</string>
+    <string name="widget_big_desc">4x2 大号组件：农历、宜忌、吉神方位与吉时</string>
+    <string name="shortcut_almanac_short">今日黄历</string>
+    <string name="shortcut_almanac_long">查看今日黄历</string>
+    <string name="shortcut_zhiji_short">择吉</string>
+    <string name="shortcut_zhiji_long">挑选黄道吉日</string>
+    <string name="shortcut_agenda_short">添加日程</string>
+    <string name="shortcut_agenda_long">新建日程提醒</string>
 </resources>

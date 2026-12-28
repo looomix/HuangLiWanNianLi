@@ -78,5 +78,5 @@
         android:layout_marginTop="6dp"
         android:textColor="#8B7F70"
         android:textSize="10sp"
-        android:text="岁序 · 离线万年历" />
+        android:text="黄历万年历 · 离线万年历" />
 </LinearLayout>

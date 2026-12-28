@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="almanac"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_calendar"
+        android:shortcutShortLabel="@string/shortcut_almanac_short"
+        android:shortcutLongLabel="@string/shortcut_almanac_long">
+        <intent
+            android:action="com.loomix.suixu.SHORTCUT"
+            android:targetPackage="com.loomix.suixu"
+            android:targetClass="com.loomix.suixu.MainActivity">
+            <extra android:name="shortcut" android:value="almanac" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="zhiji"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_zhiji"
+        android:shortcutShortLabel="@string/shortcut_zhiji_short"
+        android:shortcutLongLabel="@string/shortcut_zhiji_long">
+        <intent
+            android:action="com.loomix.suixu.SHORTCUT"
+            android:targetPackage="com.loomix.suixu"
+            android:targetClass="com.loomix.suixu.MainActivity">
+            <extra android:name="shortcut" android:value="zhiji" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="agenda_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_agenda"
+        android:shortcutShortLabel="@string/shortcut_agenda_short"
+        android:shortcutLongLabel="@string/shortcut_agenda_long">
+        <intent
+            android:action="com.loomix.suixu.SHORTCUT"
+            android:targetPackage="com.loomix.suixu"
+            android:targetClass="com.loomix.suixu.MainActivity">
+            <extra android:name="shortcut" android:value="agenda_add" />
+        </intent>
+    </shortcut>
+</shortcuts>
