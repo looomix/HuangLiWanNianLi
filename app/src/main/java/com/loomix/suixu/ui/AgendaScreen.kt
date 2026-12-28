@@ -293,7 +293,7 @@ private fun EventCard(
             else -> "已过 ${-diff} 天"
         }
     }
-    val extra = if (item.timeHm.isNotBlank()) "  ⌀ ${item.timeHm}" else ""
+    val extra = if (item.timeHm.isNotBlank()) "  ⌰ ${item.timeHm}" else ""
     val tagColor = if (item.colorTag in TAG_COLORS.indices) TAG_COLORS[item.colorTag] else null
 
     Card(
