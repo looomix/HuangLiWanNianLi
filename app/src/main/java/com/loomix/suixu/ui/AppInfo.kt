@@ -5,12 +5,20 @@ object AppInfo {
     const val APP_CN = "黄历万年历"
     const val APP_EN = "HuangLiWanNianLi"
     const val EMAIL = "wu011111@gmail.com"
-    const val REPO = "https://github.com/looomix/suixu"
-    const val ISSUES = "https://github.com/looomix/suixu/issues"
+    const val REPO = "https://github.com/looomix/HuangLiWanNianLi"
+    const val ISSUES = "https://github.com/looomix/HuangLiWanNianLi/issues"
     const val LICENSE = "Apache License 2.0"
     const val BUILD_DATE = "2026-12-28"
 
-    const val CHANGELOG = """v1.1.0（2026-12-28）
+    const val CHANGELOG = """v1.1.1（2026-12-28）
+【稳定性与细节优化（33 项）】
+· 数据安全：日程原子写入 + 自动备份回退 + 逐条容错；导入前先确认并保留可撤销快照
+· 提醒可靠：覆盖升级/手动改时间后自动重排；通知权限与精准闹钟未授权时日程页提示；修复通知互相覆盖、通知正文显示原始日期问题；点通知直达对应日程并高亮
+· 跨零点自动刷新「今天」；小组件移除后自动清理午夜刷新闹钟；启动后台重排提醒
+· 交互顺滑：切换 Tab 保留筛选与输入；旋转/分屏不丢页面；从搜索/词典进详情按返回回到原页；年视图可切年份并支持返回键
+· 细节体验：日期搜索支持「2027年1月1日」「今天」等写法；过期日程显示「已过去 N 天」；深色下日期/时间选择器跟随深色；分享海报后台生成并自动清理缓存；无障碍与触控目标完善
+
+v1.1.0（2026-12-28）
 【品牌焕新】
 · 中文名更名「黄历万年历」，英文项目名 HuangLiWanNianLi
 · 全新纯矢量 LOGO：朱砂日历页 + 金字「黄历」+ 朱砂「历」+ 金印「吉」+ 金色字标

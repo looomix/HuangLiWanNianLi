@@ -5,5 +5,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">@color/cinnabar</item>
+    </style>
+    <style name="Theme.SuiXu.DialogLight" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/cinnabar</item>
+    </style>
+    <style name="Theme.SuiXu.DialogDark" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/cinnabar_light</item>
     </style>
 </resources>

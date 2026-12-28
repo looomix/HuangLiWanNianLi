@@ -24,20 +24,49 @@ object PosterShare {
     const val AUTHORITY_SUFFIX = ".fileprovider"
 
     fun share(context: Context, a: DayAlmanac) {
-        val bmp = render(a)
+        val uri = generateShareUri(context, a)
+        openShare(context, uri, a)
+    }
+
+    /** 纯 IO 操作：生成海报 PNG 并清理过期缓存，返回 FileProvider Uri（建议在 IO 线程调用） */
+    fun generateShareUri(context: Context, a: DayAlmanac): android.net.Uri {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
-        val file = File(dir, "huangli_${a.date}.png")
-        FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        val uri = FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
+        // 清理超过 24 小时的旧海报，避免缓存无限增长
+        val now = System.currentTimeMillis()
+        dir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.startsWith("huangli_") && now - f.lastModified() > 24L * 3600 * 1000) {
+                runCatching { f.delete() }
+            }
+        }
+        val bmp = render(a)
+        try {
+            val file = File(dir, "huangli_${a.date}.png")
+            FileOutputStream(file).use { out ->
+                if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw java.io.IOException("图片压缩失败")
+                }
+            }
+            return FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    fun buildShareIntent(context: Context, uri: android.net.Uri, a: DayAlmanac): Intent {
+        return Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, "${a.date.year}年${a.date.monthValue}月${a.date.dayOfMonth}日 农历${a.lunarShort} · ${a.ganZhiDay}日")
+            clipData = android.content.ClipData.newRawUri("huangli", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        runCatching {
-            context.startActivity(Intent.createChooser(intent, "分享今日黄历").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+    }
+
+    fun openShare(context: Context, uri: android.net.Uri, a: DayAlmanac) {
+        context.startActivity(
+            Intent.createChooser(buildShareIntent(context, uri, a), "分享今日黄历")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 
     private fun render(a: DayAlmanac): Bitmap {
