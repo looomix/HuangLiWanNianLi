@@ -33,7 +33,7 @@ val PALETTES = listOf(
     PaletteDef("paper", "宣纸朱砂", "经典米白 + 朱砂红 + 墨色"),
     PaletteDef("celadon", "青瓷", "温润青绿 + 淡金"),
     PaletteDef("ink", "墨韵", "水墨靛蓝 + 古铜"),
-    PaletteDef("red", "宫墙红", "故宫红墙 + 鐃金")
+    PaletteDef("red", "宫墙红", "故宫红墙 + 鎏金")
 )
 
 private fun lightScheme(palette: String, senior: Boolean) = when (palette) {
