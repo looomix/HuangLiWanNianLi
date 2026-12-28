@@ -1,4 +1,8 @@
-# 岁序 SuiXu · 离线万年历与传统黄历
+# 黄历万年历 · HuangLiWanNianLi
+
+<p align="center">
+  <img src="docs/logo.svg" width="150" height="150" alt="黄历万年历 LOGO">
+</p>
 
 > 一款用 Kotlin + Jetpack Compose 编写的**完全离线**开源 Android 万年历：公历/农历/干支/节气/法定节假日、每日黄历、十二时辰吉凶、择吉、日程提醒、农历生日与桌面小组件。
 >
@@ -8,6 +12,30 @@
 ![License](https://img.shields.io/badge/License-Apache--2.0-cinnabar)
 ![MinSdk](https://img.shields.io/badge/minSdk-26%20(Android%208.0%2B)-5b4636)
 ![Platform](https://img.shields.io/badge/Android-Jetpack%20Compose-2e7d57)
+
+---
+
+## 🆕 v1.1.0 更新亮点
+
+> 完整更新日志见 [CHANGELOG.md](CHANGELOG.md) 或应用内「更多 → 关于 → 更新日志」。
+
+- **品牌焕新**：中文名「黄历万年历」，英文名 `HuangLiWanNianLi`，全新纯矢量国风 LOGO（朱砂日历页 + 金字「黄历」+ 朱砂「历」+ 金印「吉」+ 金色字标）
+- **个人生肖冲煞提醒**：设置「我的生肖 / 家人生肖」，黄历详情自动提示「今日冲你 / 冲家人」
+- **每日黄历分享卡片**：离线生成国风海报，经系统分享发送
+- **择吉热力图 + 吉时推荐**：30/90 天色块直观显示匹配度，结果卡片带吉时并可一键设为提醒
+- **年视图**：一屏查看全年 12 个月，月历支持双指捿合切换；首页显示节气/节日倒计时
+- **节气/节日/法定假日提前一天提醒**：每天 9:00 本地检查，第二天有节气节日则通知
+- **四柱五行简盘**：输入生日与时辰展示四柱干支、五行个数、纳音、属相（仅历法展示，不做吉凶判断）
+- **七十二候物候卡片**：每日展示当候物候与通俗释义
+- **黄历词典独立页**：全部词条可搜索、可收藏
+- **全局搜索**：日期、日程、节日节气、词典词条一网打尽
+- **快捷方式**：长按桌面图标直达「今日黄历 / 择吉 / 添加日程」
+- **4x2 大号小组件**：宜忌、吉神方位、吉时；小组件适配深浅色并在零点自动刷新
+- **本地备份与恢复**：JSON 文件导出/导入（系统文件选择器，不联网）
+- **日程能力增强**：每年/每月/每周重复、多个提前提醒、完成勾选、置顶、颜色标签、删除可撤销；农历生日可选闰月策略
+- **长辈模式**：一键放大字体 + 高对比度
+- **四套国风配色**：宣纸朱砂 / 青瓷 / 墨韵 / 宫墙红
+- **细节体验**：详情页锚点胶囊导航、首次启动引导、日历格显示密度可选、通知/电池优化/精准闹钟快捷入口、自绘线性底栏图标、空状态插画、衬线标题字体、无障碍描述补全、英文/繁体中文应用名资源
 
 ---
 
@@ -73,7 +101,7 @@
 
 ## 📦 下载与安装
 
-- **Actions 构建产物**：在 [Actions](https://github.com/looomix/suixu/actions) 中选择最新一次 `Android CI` 运行，下载 `suixu-debug-apk` 构件即可安装（debug 签名）。
+- **Actions 构建产物**：在 [Actions](https://github.com/looomix/suixu/actions) 中选择最新一次 `Android CI` 运行，下载 `huangliwannianli-debug-apk` 构件即可安装（debug 签名）。
 - 也可以克隆仓库后用 Android Studio 打开直接运行，或执行：
 
 ```bash
@@ -98,6 +126,8 @@ gradle :app:testDebugUnitTest    # 运行单元测试
 | 提醒 | AlarmManager 精准闹钟 + NotificationChannel，无 FCM/推送 SDK |
 | 小组件 | 原生 `AppWidgetProvider` + `RemoteViews` |
 
+> 包名 `com.loomix.suixu` 为项目早期版本（岁序 SuiXu）沿用，为兼容老版本覆盖升级而保留，不影响使用。
+
 ```
 app/src/main/java/com/loomix/suixu/
 ├── MainActivity.kt / SuiXuApp.kt      # 入口与 Application（初始化、重排提醒、刷新小组件）
@@ -105,11 +135,17 @@ app/src/main/java/com/loomix/suixu/
 │   ├── AlmanacModels.kt               # DayAlmanac / HourFortune / DayLite / HolidayMark
 │   ├── AlmanacEngine.kt               # lunar-java 封装（唯一的历法依赖点）
 │   ├── ZhiJi.kt                       # 择吉评分与搜索
-│   ├── HolidayRepo.kt                 # 节假日 JSON 读取
-│   └── Glossary.kt                    # 本地黄历词典
+│   ├── Recurrence.kt                  # 重复规则（每年/每月/每周，纯函数）
+│   ├── HolidayRepo.kt                    # 节假日 JSON 读取
+│   ├── Festivals.kt                   # 节气/节日/法定假日倒计时
+│   ├── BaZi.kt                        # 四柱五行简盘（仅历法换算）
+│   ├── WuHou.kt                       # 七十二候释义
+│   └── Glossary.kt                    # 本地黄历词典（支持搜索/收藏）
 ├── data/                              # Prefs / EventStore / ReminderScheduler / Receiver
-├── ui/                                # Compose 页面：日历、黄历详情、择吉、日程、更多
-└── widget/                            # 今日黄历小组件
+├── ui/                                # Compose 页面：日历、黄历详情、择吉、日程、更多、词典、搜索、引导
+│   ├── PosterShare.kt                 # 离线绘制每日黄历分享海报（Canvas + FileProvider）
+│   └── AppInfo.kt                     # 应用信息与内置更新日志
+└── widget/                            # 今日黄历小组件（2x2 / 4x1 与 4x2 大号）
 ```
 
 ### 权限说明
@@ -145,6 +181,13 @@ app/src/main/java/com/loomix/suixu/
 - AndroidX / Jetpack Compose / Material Components（Apache-2.0）
 
 本应用为**干净室（clean-room）独立实现**：未使用、未反编译、未复制任何第三方闭源应用的代码、资源、字体、文案或界面素材。
+
+---
+
+## 📮 联系方式
+
+- 邮箱：[wu011111@gmail.com](mailto:wu011111@gmail.com)
+- 问题反馈：[GitHub Issues](https://github.com/looomix/suixu/issues)
 
 ---
 
