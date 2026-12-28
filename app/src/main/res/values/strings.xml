@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">岁序</string>
+    <string name="widget_today_label">今日黄历</string>
+    <string name="widget_today_desc">显示今天的农历、宜忌与节气</string>
+</resources>
