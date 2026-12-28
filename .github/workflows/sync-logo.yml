@@ -14,15 +14,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: v1.1.0
       - name: Fetch files
         run: |
+          set -x
           curl -fsSL "https://aka.doubaocdn.com/s/6tMWgmpaFE" -o app/src/main/java/com/loomix/suixu/ui/AgendaScreen.kt
           curl -fsSL "https://aka.doubaocdn.com/s/GfeqHRvRzV" -o README.md
       - name: Commit and push
         run: |
-          git rm -f .github/workflows/sync-logo.yml
+          set -x
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "fix: 日程闹钟符号与 README 措辞校对"
-          git push
+          git push origin HEAD:refs/heads/v1.1.0
