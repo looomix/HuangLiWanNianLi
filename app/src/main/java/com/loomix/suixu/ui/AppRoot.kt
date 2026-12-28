@@ -64,6 +64,7 @@ fun AppRoot(
 ) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
+    val rootSaveableHolder = rememberSaveableStateHolder()
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var calendarPage by rememberSaveable { mutableIntStateOf(-1) }
@@ -161,22 +162,23 @@ fun AppRoot(
     if (dEpoch != Long.MIN_VALUE) {
         val date = LocalDate.ofEpochDay(dEpoch)
         BackHandler { detailEpochDay = Long.MIN_VALUE; detailAnchor = null }
-        AlmanacDetailScreen(
-            date = date,
-            prefs = prefs,
-            refresh = refresh,
-            initialAnchor = detailAnchor,
-            onBack = { detailEpochDay = Long.MIN_VALUE; detailAnchor = null },
-            onOpenDate = { detailEpochDay = it.toEpochDay(); detailAnchor = null }
-        )
+        rootSaveableHolder.SaveableStateProvider(key = "detail_overlay") {
+            AlmanacDetailScreen(
+                date = date,
+                prefs = prefs,
+                refresh = refresh,
+                initialAnchor = detailAnchor,
+                onBack = { detailEpochDay = Long.MIN_VALUE; detailAnchor = null },
+                onOpenDate = { detailEpochDay = it.toEpochDay(); detailAnchor = null }
+            )
+        }
         return
     }
 
     // 覆盖页状态托管：进入详情或从搜索跳词典时保留搜索词、筛选等 rememberSaveable 状态
-    val overlayHolder = rememberSaveableStateHolder()
     if (showGlossary) {
         BackHandler { showGlossary = false }
-        overlayHolder.SaveableStateProvider(key = "glossary_overlay") {
+        rootSaveableHolder.SaveableStateProvider(key = "glossary_overlay") {
             GlossaryScreen(
                 prefs = prefs,
                 refresh = refresh,
@@ -189,7 +191,7 @@ fun AppRoot(
 
     if (showSearch) {
         BackHandler { showSearch = false }
-        overlayHolder.SaveableStateProvider(key = "search_overlay") {
+        rootSaveableHolder.SaveableStateProvider(key = "search_overlay") {
             SearchScreen(
                 prefs = prefs,
                 refresh = refresh,
@@ -222,8 +224,7 @@ fun AppRoot(
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            val holder = rememberSaveableStateHolder()
-            holder.SaveableStateProvider(key = "tab_$tab") {
+            rootSaveableHolder.SaveableStateProvider(key = "tab_$tab") {
                 when (tab) {
                     0 -> CalendarScreen(
                         prefs = prefs,
