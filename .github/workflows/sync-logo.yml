@@ -1,0 +1,30 @@
+name: Sync logo assets
+
+on:
+  push:
+    branches: [v1.1.0]
+    paths:
+      - '.github/workflows/sync-logo.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch vector assets
+        run: |
+          mkdir -p docs
+          curl -fsSL "https://aka.doubaocdn.com/s/VHWA8SKphc" -o app/src/main/res/drawable/ic_launcher_foreground.xml
+          curl -fsSL "https://aka.doubaocdn.com/s/XnlDP8NAw3" -o app/src/main/res/drawable/ic_logo.xml
+          curl -fsSL "https://aka.doubaocdn.com/s/DcjB5R0IED" -o docs/logo.svg
+      - name: Commit and push
+        run: |
+          git rm -f .github/workflows/sync-logo.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: 同步黄历万年历矢量 LOGO 资源"
+          git push
