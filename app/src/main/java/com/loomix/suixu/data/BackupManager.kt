@@ -114,7 +114,7 @@ object BackupManager {
 
     /** 撤销上次导入：恢复快照中的数据与设置（保留快照以便重复核对） */
     fun restoreSnapshot(context: Context): Int {
-        val f = snapshotFile(ctx)
+        val f = snapshotFile(context)
         if (!f.exists()) throw IllegalArgumentException("没有可恢复的导入前快照")
         val payload = parseBackup(f.readText(Charsets.UTF_8))
         EventStore.save(context, payload.events)
