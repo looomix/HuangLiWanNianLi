@@ -14,8 +14,6 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Apply verified source bundle
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o /tmp/v111-src.tar.gz https://aka.doubaocdn.com/s/7d3c2wkYah
@@ -27,7 +25,7 @@ jobs:
           tar -tzf /tmp/v111-src.tar.gz | grep -v '/$' | xargs git add --
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git status --cached --short
+          git diff --cached --stat
           git commit -m "feat(v1.1.1): complete all 33 stability and usability improvements"
           git pull --rebase origin main
           git push origin HEAD:main
